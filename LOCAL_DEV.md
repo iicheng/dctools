@@ -71,8 +71,10 @@ flutter run -d chrome --web-experimental-hot-reload
 
 ## 5. VS Code 方案（推荐）
 
-1. 安装 VS Code，装扩展 `Flutter` 和 `Dart`
-2. 打开项目，按 `F5` 调试运行，选 `Chrome`
+本机已安装 VS Code 及 `Flutter` / `Dart` 扩展，并配好 `.vscode/launch.json`。
+
+1. 用 VS Code 打开 `local_toolbox` 文件夹（**打开文件夹，不是单个文件**）
+2. 按 `F5`，选择 `local_toolbox (Chrome)` 配置启动
 3. 保存 `.dart` 文件即自动热重载（也可用调试栏的闪电按钮）
 
 想要 iPhone 边框效果，可再装 VS Code 扩展 **FlutterFrame**：命令面板运行 `FlutterFrame: Start Emulator`，会在编辑器内嵌一个 iPhone 15 Pro 预览面板，支持自动热重载。
