@@ -8,17 +8,17 @@
 ## 1. 在 GitHub 网页创建仓库
 
 1. 打开 https://github.com → 右上角 `+` → `New repository`
-2. Repository name 填 `local_toolbox`
+2. Repository name 填 `dctools`（按你截图中的仓库名）
 3. **选 `Public`**（公开仓库才能免费使用 macOS Runner 编译 iOS）
 4. 不要勾选 `Add a README file`、`.gitignore`、`license`（保持空仓库）
 5. 点 `Create repository`
 
 ## 2. 关联远程仓库并推送
 
-在本项目目录执行（把 `YOUR_USERNAME` 换成你的 GitHub 用户名）：
+在本项目目录执行（地址已按你截图中的账号 `icheng` 和仓库名 `dctools` 填好）：
 
 ```bash
-git remote add origin https://github.com/YOUR_USERNAME/local_toolbox.git
+git remote add origin https://github.com/icheng/dctools.git
 git branch -M main
 git push -u origin main
 ```
