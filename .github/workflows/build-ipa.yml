@@ -1,0 +1,43 @@
+name: Build unsigned IPA (free)
+
+# 公开 GitHub 仓库的 macOS Runner 免费。
+# 本工作流只产出「未签名 IPA」，由 TrollStore 直接安装，无需 Apple ID 或签名证书。
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: 拉取源码
+        uses: actions/checkout@v4
+
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: 生成 iOS 平台工程（源码里不含 ios 目录）
+        run: |
+          flutter create --project-name local_toolbox --org com.localtoolbox /tmp/lt_flutter_scaffold
+          cp -R /tmp/lt_flutter_scaffold/ios ./ios
+
+      - name: 安装依赖
+        run: flutter pub get
+
+      - name: 构建 iOS（不签名）
+        run: flutter build ios --release --no-codesign
+
+      - name: 打包为未签名 IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          zip -qr local_toolbox.ipa Payload
+
+      - name: 上传 IPA 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: local_toolbox-unsigned-ipa
+          path: local_toolbox.ipa
+          if-no-files-found: error
