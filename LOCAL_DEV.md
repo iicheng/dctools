@@ -2,6 +2,8 @@
 
 zapp.run 等在线工具在国内可能访问不了。本地方案不依赖外网，用 Flutter SDK + Chrome 即可做到保存即预览。
 
+> 本机已完成安装：Flutter **3.50.3** 位于 `D:\dev\flutter`，国内镜像与 PATH 已配置，项目 `web/` 平台文件已生成。以下步骤仅重装或换机器时需要。
+
 ## 1. 设置国内镜像（PowerShell，永久生效）
 
 ```powershell
@@ -23,13 +25,13 @@ zapp.run 等在线工具在国内可能访问不了。本地方案不依赖外�
 1. 浏览器打开版本列表：https://storage.flutter-io.cn/flutter_infra_release/releases/releases_windows.json
 2. 找到 `current_release/stable/windows` 对应的 zip 文件名（例如 `flutter_windows_x.x.x-stable.zip`）
 3. 下载链接拼法：`https://storage.flutter-io.cn/flutter_infra_release/releases/stable/windows/<上一步的文件名>`
-4. 解压到 `C:\dev\flutter`（路径不要有中文和空格）
+4. 解压到 `D:\dev\flutter`（路径不要有中文和空格）
 
 把 Flutter 加入 PATH：
 
 ```powershell
 $old = [Environment]::GetEnvironmentVariable("Path","User")
-[Environment]::SetEnvironmentVariable("Path","$old;C:\dev\flutter\bin","User")
+[Environment]::SetEnvironmentVariable("Path","$old;D:\dev\flutter\bin","User")
 ```
 
 重新打开终端，验证：
