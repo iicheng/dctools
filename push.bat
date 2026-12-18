@@ -15,8 +15,8 @@ if errorlevel 1 git remote add origin https://github.com/iicheng/dctools.git
 git branch -M main
 
 echo [1/2] Setting branch to main... >> "%LOG%"
-echo [2/2] Pushing... >> "%LOG%"
-git push -u origin main >> "%LOG%" 2>&1
+echo [2/2] Pushing (force, overwrite remote web-uploaded files)... >> "%LOG%"
+git push -f -u origin main >> "%LOG%" 2>&1
 set "RC=%errorlevel%"
 echo. >> "%LOG%"
 echo EXITCODE=%RC% >> "%LOG%"
