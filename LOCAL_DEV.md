@@ -53,6 +53,8 @@ flutter create --platforms=web .
 
 ## 4. 实时预览
 
+最省事：双击项目根目录的 `run_web.bat`，它会先切到项目目录再启动 Chrome 预览。
+
 命令行方式：
 
 ```bash
