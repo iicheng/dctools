@@ -6,6 +6,7 @@ import 'services/notification_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NotificationService.instance.initialize();
+  await NotificationService.instance.requestIOSPermission();
   runApp(const ReminderApp());
 }
 
