@@ -1,7 +1,7 @@
 name: local_toolbox
-description: 到期提醒备忘录 - 本地保存，到点提醒
+description: 小金库 - 到期提醒与记账，本地保存，到点提醒
 publish_to: "none"
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.12.0 <4.0.0"

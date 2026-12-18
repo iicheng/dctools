@@ -32,6 +32,7 @@ class CardPalette {
   static const List<String> emojis = <String>[
     '🎫', '🛒', '💳', '🎁', '📌', '⏰',
     '📅', '🏷️', '🎬', '🍜', '📝', '💡',
+    '🪙', '💰', '🧾', '🏦', '☕', '🚕',
   ];
 
   static Color bg(int index) => backgrounds[index % backgrounds.length];

@@ -83,11 +83,20 @@ class NotificationService {
     final body = _notificationBody(reminder);
 
     for (var i = 0; i < times.length && i < 64; i++) {
+      final point = times[i];
+      final lead = reminder.expireAt.difference(point).inMinutes;
+      final leadText = lead <= 0
+          ? '到期提醒'
+          : lead < 60
+              ? '还有 $lead 分钟到期'
+              : lead < 1440
+                  ? '还有 ${lead ~/ 60} 小时到期'
+                  : '还有 ${lead ~/ 1440} 天到期';
       await _plugin.zonedSchedule(
         id: base + i,
-        title: '${reminder.emoji} ${reminder.title}',
+        title: '${reminder.emoji} ${reminder.title} · $leadText',
         body: body,
-        scheduledDate: tz.TZDateTime.from(times[i], tz.local),
+        scheduledDate: tz.TZDateTime.from(point, tz.local),
         payload: reminder.id,
         notificationDetails: _details,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,

@@ -10,3 +10,5 @@ build/
 !.vscode/launch.json
 .DS_Store
 push_result.log
+build_output/
+

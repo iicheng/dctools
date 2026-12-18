@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:local_toolbox/config.dart';
 import 'package:local_toolbox/main.dart';
+import 'package:local_toolbox/models/reminder.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -10,8 +12,35 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('首页显示到期提醒标题', (WidgetTester tester) async {
+  testWidgets('首页显示清单与底部导航', (WidgetTester tester) async {
     await tester.pumpWidget(const ReminderApp());
-    expect(find.text('到期提醒'), findsOneWidget);
+    expect(find.text('清单'), findsWidgets);
+    expect(find.text('优惠券'), findsWidgets);
+    expect(find.text('记账'), findsWidgets);
+    expect(find.text('我的'), findsWidgets);
+  });
+
+  test('应用信息为小金库，开发者 Like', () {
+    expect(AppConfig.name, '小金库');
+    expect(AppConfig.developer, 'Like');
+  });
+
+  test('到期前可选多个提醒时间', () {
+    final reminder = Reminder(
+      id: 't1',
+      title: '测试券',
+      note: '',
+      category: ReminderCategory.coupon,
+      emoji: '🎫',
+      colorIndex: 0,
+      expireAt: DateTime.now().add(const Duration(days: 1)),
+      repeatMode: ReminderRepeat.once,
+      remindHour: 9,
+      remindMinute: 0,
+      leadMinutes: const <int>[0, 30, 60],
+      createdAt: DateTime.now(),
+    );
+    expect(reminder.leadTimes().length, 3);
+    expect(reminder.leadLabel, contains('前 30 分钟'));
   });
 }

@@ -19,17 +19,21 @@ jobs:
           if [ ! -f lib/main.dart ]; then
             echo "检测到平铺上传，重建 lib 目录结构..."
             mkdir -p lib/models lib/services lib/screens lib/widgets
-            for f in main.dart theme.dart; do
+            for f in main.dart config.dart theme.dart; do
               [ -f "$f" ] && cp "$f" lib/
             done
-            [ -f reminder.dart ] && cp reminder.dart lib/models/
-            for f in reminder_store.dart notification_service.dart; do
+            for f in reminder.dart ledger.dart; do
+              [ -f "$f" ] && cp "$f" lib/models/
+            done
+            for f in reminder_store.dart ledger_store.dart notification_service.dart; do
               [ -f "$f" ] && cp "$f" lib/services/
             done
-            for f in home_screen.dart reminder_editor.dart; do
+            for f in home_screen.dart reminder_editor.dart ledger_screen.dart stats_screen.dart profile_screen.dart reminder_list_screen.dart; do
               [ -f "$f" ] && cp "$f" lib/screens/
             done
-            [ -f liquid_bottom_nav.dart ] && cp liquid_bottom_nav.dart lib/widgets/
+            for f in liquid_bottom_nav.dart glass.dart wheel_picker.dart; do
+              [ -f "$f" ] && cp "$f" lib/widgets/
+            done
             echo "整理完成："
             find lib -type f -name '*.dart' | sort
           else
@@ -46,6 +50,33 @@ jobs:
         run: |
           flutter create --project-name local_toolbox --org com.localtoolbox /tmp/lt_flutter_scaffold
           cp -R /tmp/lt_flutter_scaffold/ios ./ios
+
+      - name: 设置应用名称与图标（小金库）
+        run: |
+          # 桌面图标下方显示名
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 小金库" ios/Runner/Info.plist
+          ICON="app_icon.png"
+          AS="ios/Runner/Assets.xcassets/AppIcon.appiconset"
+          if [ -f "$ICON" ]; then
+            echo "使用自定义图标：$ICON"
+            sips -z 40 40    "$ICON" --out "$AS/Icon-App-20x20@2x.png"    >/dev/null
+            sips -z 60 60    "$ICON" --out "$AS/Icon-App-20x20@3x.png"    >/dev/null
+            sips -z 29 29    "$ICON" --out "$AS/Icon-App-29x29@1x.png"    >/dev/null
+            sips -z 58 58    "$ICON" --out "$AS/Icon-App-29x29@2x.png"    >/dev/null
+            sips -z 87 87    "$ICON" --out "$AS/Icon-App-29x29@3x.png"    >/dev/null
+            sips -z 80 80    "$ICON" --out "$AS/Icon-App-40x40@2x.png"    >/dev/null
+            sips -z 120 120  "$ICON" --out "$AS/Icon-App-40x40@3x.png"    >/dev/null
+            sips -z 120 120  "$ICON" --out "$AS/Icon-App-60x60@2x.png"    >/dev/null
+            sips -z 180 180  "$ICON" --out "$AS/Icon-App-60x60@3x.png"    >/dev/null
+            sips -z 20 20    "$ICON" --out "$AS/Icon-App-20x20@1x.png"    >/dev/null
+            sips -z 40 40    "$ICON" --out "$AS/Icon-App-40x40@1x.png"    >/dev/null
+            sips -z 76 76    "$ICON" --out "$AS/Icon-App-76x76@1x.png"    >/dev/null
+            sips -z 152 152  "$ICON" --out "$AS/Icon-App-76x76@2x.png"    >/dev/null
+            sips -z 167 167  "$ICON" --out "$AS/Icon-App-83.5x83.5@2x.png" >/dev/null
+            sips -z 1024 1024 "$ICON" --out "$AS/Icon-App-1024x1024@1x.png" >/dev/null
+          else
+            echo "未找到 app_icon.png，使用默认 Flutter 图标"
+          fi
 
       - name: 安装依赖
         run: flutter pub get
