@@ -17,6 +17,8 @@
 本目录是 **Flutter 源码工程**，只含 Dart 代码和依赖配置，尚未生成 iOS 原生工程（`ios/` 目录）。
 编译步骤必须在 macOS + Xcode 环境完成，但可以用 GitHub Actions 的云端 Mac，不需要本地有 Mac。
 
+本地开发时想实时看预览效果，见 `LOCAL_DEV.md`（Flutter SDK + Chrome，国内镜像可用，免费）。
+
 ## 全程免费方案（TrollStore，无 Mac、无 Apple ID）
 
 你的手机已装 TrollStore，签名和证书完全不用考虑：TrollStore 直接安装未签名 IPA，装一次永久有效，没有 7 天过期和 3 个 App 的限制。
