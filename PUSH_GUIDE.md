@@ -17,10 +17,10 @@
 
 **最快方式**：双击项目根目录的 `push.bat`，它会自动完成下面的全部命令（远端已配置好，通常只差 push）。
 
-手动方式，在本项目目录执行（地址已按你截图中的账号 `icheng` 和仓库名 `dctools` 填好）：
+手动方式，在本项目目录执行（地址已按你截图中的账号 `iicheng` 和仓库名 `dctools` 填好）：
 
 ```bash
-git remote add origin https://github.com/icheng/dctools.git
+git remote add origin https://github.com/iicheng/dctools.git
 git branch -M main
 git push -u origin main
 ```

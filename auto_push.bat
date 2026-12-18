@@ -36,7 +36,7 @@ if defined FOUND (
 
 echo [3/3] Pushing... >> "%LOG%"
 git remote get-url origin >nul 2>&1
-if errorlevel 1 git remote add origin https://github.com/icheng/dctools.git
+if errorlevel 1 git remote add origin https://github.com/iicheng/dctools.git
 git branch -M main
 git push -u origin main >> "%LOG%" 2>&1
 set "RC=%errorlevel%"

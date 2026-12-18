@@ -10,7 +10,7 @@ echo ======================================== >> "%LOG%"
 echo. >> "%LOG%"
 
 git remote get-url origin >nul 2>&1
-if errorlevel 1 git remote add origin https://github.com/icheng/dctools.git
+if errorlevel 1 git remote add origin https://github.com/iicheng/dctools.git
 
 git branch -M main
 
