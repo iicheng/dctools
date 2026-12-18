@@ -6,6 +6,7 @@ import '../models/reminder.dart';
 import '../services/notification_service.dart';
 import '../services/reminder_store.dart';
 import '../theme.dart';
+import '../widgets/liquid_bottom_nav.dart';
 import 'reminder_editor.dart';
 
 /// 到期提醒首页：券与事项的列表、筛选、到期弹窗提醒。
@@ -273,6 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final pendingCount = _items.where((r) => !r.done).length;
 
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         centerTitle: true,
         title: Column(
@@ -315,34 +317,34 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: _visibleItems.isEmpty
                       ? _buildEmpty()
                       : ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
                           children: _buildGroupWidgets(),
                         ),
                 ),
               ],
             ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: LiquidBottomNav(
         selectedIndex: _navIndex,
-        onDestinationSelected: (index) => setState(() => _navIndex = index),
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.list_alt_outlined),
-            selectedIcon: Icon(Icons.list_alt),
+        onTap: (index) => setState(() => _navIndex = index),
+        items: const <LiquidNavItem>[
+          LiquidNavItem(
+            icon: Icons.list_alt_outlined,
+            selectedIcon: Icons.list_alt,
             label: '清单',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.local_offer_outlined),
-            selectedIcon: Icon(Icons.local_offer),
+          LiquidNavItem(
+            icon: Icons.local_offer_outlined,
+            selectedIcon: Icons.local_offer,
             label: '优惠券',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.push_pin_outlined),
-            selectedIcon: Icon(Icons.push_pin),
+          LiquidNavItem(
+            icon: Icons.push_pin_outlined,
+            selectedIcon: Icons.push_pin,
             label: '事项',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.check_circle_outline),
-            selectedIcon: Icon(Icons.check_circle),
+          LiquidNavItem(
+            icon: Icons.check_circle_outline,
+            selectedIcon: Icons.check_circle,
             label: '已完成',
           ),
         ],
