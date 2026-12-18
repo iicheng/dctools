@@ -12,6 +12,30 @@ jobs:
       - name: 拉取源码
         uses: actions/checkout@v4
 
+      # 兼容网页上传：文件平铺在根目录时，自动重建 lib 目录结构。
+      # 正常 git push 上传（已有 lib/）时这段会自动跳过。
+      - name: 整理源码目录（兼容网页平铺上传）
+        run: |
+          if [ ! -f lib/main.dart ]; then
+            echo "检测到平铺上传，重建 lib 目录结构..."
+            mkdir -p lib/models lib/services lib/screens lib/widgets
+            for f in main.dart theme.dart; do
+              [ -f "$f" ] && cp "$f" lib/
+            done
+            [ -f reminder.dart ] && cp reminder.dart lib/models/
+            for f in reminder_store.dart notification_service.dart; do
+              [ -f "$f" ] && cp "$f" lib/services/
+            done
+            for f in home_screen.dart reminder_editor.dart; do
+              [ -f "$f" ] && cp "$f" lib/screens/
+            done
+            [ -f liquid_bottom_nav.dart ] && cp liquid_bottom_nav.dart lib/widgets/
+            echo "整理完成："
+            find lib -type f -name '*.dart' | sort
+          else
+            echo "检测到标准 lib 目录结构，无需整理。"
+          fi
+
       - name: 安装 Flutter
         uses: subosito/flutter-action@v2
         with:
