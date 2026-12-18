@@ -1,35 +1,37 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-echo ========================================
-echo   Pushing local_toolbox to GitHub
-echo   Repo: https://github.com/icheng/dctools
-echo ========================================
-echo.
+set "LOG=%~dp0push_result.log"
+
+echo ======================================== > "%LOG%"
+echo   Pushing local_toolbox to GitHub >> "%LOG%"
+echo   Time: %date% %time% >> "%LOG%"
+echo ======================================== >> "%LOG%"
+echo. >> "%LOG%"
 
 git remote get-url origin >nul 2>&1
-if errorlevel 1 (
-  git remote add origin https://github.com/icheng/dctools.git
-)
+if errorlevel 1 git remote add origin https://github.com/icheng/dctools.git
 
-echo [1/2] Setting branch to main...
 git branch -M main
 
-echo [2/2] Pushing...
-git push -u origin main
-
-echo.
-if errorlevel 1 (
-  echo [FAILED] Push did not succeed.
-  echo Common causes:
-  echo   1. No network / proxy needed - check your VPN
-  echo   2. GitHub auth - use Personal Access Token as password
-  echo      Settings - Developer settings - Personal access tokens - Generate new token (classic) - check "repo"
-  echo   3. Old cached credentials - Control Panel - Credential Manager - Windows Credentials - remove github.com
+echo [1/2] Setting branch to main... >> "%LOG%"
+echo [2/2] Pushing... >> "%LOG%"
+git push -u origin main >> "%LOG%" 2>&1
+set "RC=%errorlevel%"
+echo. >> "%LOG%"
+echo EXITCODE=%RC% >> "%LOG%"
+if "%RC%"=="0" (
+  echo [OK] Push succeeded. >> "%LOG%"
 ) else (
-  echo [OK] Push succeeded.
-  echo Next: open https://github.com/icheng/dctools/actions
-  echo       run "Build unsigned IPA (free)" to build the IPA.
+  echo [FAILED] Push failed. >> "%LOG%"
+  echo Possible causes: >> "%LOG%"
+  echo   1. Network / proxy - check your VPN >> "%LOG%"
+  echo   2. GitHub auth - use Personal Access Token as password >> "%LOG%"
+  echo   3. Old cached credentials - remove github.com in Credential Manager >> "%LOG%"
 )
+
+type "%LOG%"
 echo.
+echo Result saved to: push_result.log
+echo (Keep this window open, or just check the log file.)
 pause
