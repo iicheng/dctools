@@ -1,16 +1,16 @@
-# 本地工具箱（local_toolbox）
+# 提醒备忘（local_toolbox）
 
-一款纯离线的 iOS 工具类 App，数据全部保存在手机本地，不联网、不上传。
+纯本地的到期提醒 App：新增一条条记录、选好截止时间，到点就提醒你「别忘了这件事」。数据全部保存在手机本地，不联网、不上传。
 
-## 已实现功能（v1.0）
+## 已实现功能（v2.0）
 
-| 工具 | 说明 |
+| 功能 | 说明 |
 | --- | --- |
-| 计算器 | 四则运算、百分号、正负号、除零错误提示 |
-| 备忘录 | 新增 / 编辑 / 删除，标题+内容，本地持久化 |
-| 待办清单 | 添加、勾选完成、删除，按全部/未完成/已完成筛选 |
-| 单位换算 | 长度、重量、温度、数据（B/KB/MB/GB/TB），显示全部单位结果 |
-| 二维码生成 | 输入文字或链接，本机生成二维码 |
+| 新增提醒 | 标题 + 备注，自选日期时间；另有 5 分钟 / 30 分钟 / 1 小时 / 明天 9:00 快捷选项 |
+| 到期提醒 | Web 端每 5 秒检测一次，到点弹出醒目提醒框；iOS / Android 调度系统本地通知，App 没打开也能收到 |
+| 状态管理 | 待办 / 已完成分组，显示剩余时间；即将到期标橙色、已逾期标红色 |
+| 编辑与删除 | 点记录直接编辑，右上角菜单可标记完成、删除、清除已完成 |
+| 效果图预览 | 右上角菜单 →「预览提醒效果」，不用等时间到就能看到弹窗长什么样 |
 
 ## 当前状态
 
@@ -93,10 +93,11 @@ flutter build ipa --export-method app-store
 
 ## 后续可调整
 
-- 增加工具：在 `lib/screens/` 新增页面，并在 `lib/screens/home_screen.dart` 的 `tools` 列表里加一项
 - 修改配色：编辑 `lib/main.dart` 中的 `seedColor`
+- 调整提醒检测频率：`lib/screens/home_screen.dart` 里的 `Timer.periodic`
+- 修改通知铃声 / 渠道：`lib/services/notification_service.dart` 里的 `NotificationDetails`
 - 接入后端：目前无网络请求，如需连接现有 WebAPI 可在 `lib/services/` 增加 API 服务
 
 ## 技术栈
 
-Flutter（Dart）+ shared_preferences（本地存储）+ qr_flutter（二维码）
+Flutter（Dart）+ shared_preferences（本地存储）+ flutter_local_notifications（本地通知）+ timezone（时区）

@@ -1,17 +1,18 @@
 name: local_toolbox
-description: 本地小工具集合 - 离线工具类 App
+description: 到期提醒备忘录 - 本地保存，到点提醒
 publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ">=3.12.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
-  qr_flutter: ^4.1.0
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.0
 
 dev_dependencies:
   flutter_test:

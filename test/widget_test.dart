@@ -1,10 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:local_toolbox/main.dart';
 
 void main() {
-  testWidgets('首页显示工具箱标题', (WidgetTester tester) async {
-    await tester.pumpWidget(const LocalToolboxApp());
-    expect(find.text('本地工具箱'), findsWidgets);
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  testWidgets('首页显示提醒备忘标题', (WidgetTester tester) async {
+    await tester.pumpWidget(const ReminderApp());
+    expect(find.text('提醒备忘'), findsOneWidget);
   });
 }

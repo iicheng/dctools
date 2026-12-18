@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
 
 import 'screens/home_screen.dart';
+import 'services/notification_service.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const LocalToolboxApp());
+  await NotificationService.instance.initialize();
+  runApp(const ReminderApp());
 }
 
-class LocalToolboxApp extends StatelessWidget {
-  const LocalToolboxApp({super.key});
+class ReminderApp extends StatelessWidget {
+  const ReminderApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '本地工具箱',
+      title: '提醒备忘',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
