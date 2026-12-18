@@ -6,7 +6,7 @@ import '../models/reminder.dart';
 
 /// 提醒记录的本地持久化服务。
 class ReminderStore {
-  static const String _key = 'dctools.reminders.v1';
+  static const String _key = 'dctools.reminders.v2';
 
   static Future<List<Reminder>> load() async {
     final prefs = await SharedPreferences.getInstance();

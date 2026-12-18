@@ -10,8 +10,8 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('首页显示提醒备忘标题', (WidgetTester tester) async {
+  testWidgets('首页显示到期提醒标题', (WidgetTester tester) async {
     await tester.pumpWidget(const ReminderApp());
-    expect(find.text('提醒备忘'), findsOneWidget);
+    expect(find.text('到期提醒'), findsOneWidget);
   });
 }

@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import '../models/reminder.dart';
 import '../services/notification_service.dart';
 import '../services/reminder_store.dart';
+import '../theme.dart';
 import 'reminder_editor.dart';
 
-/// 提醒备忘首页：新增记录、选择截止时间、到期弹窗提醒。
+/// 到期提醒首页：券与事项的列表、筛选、到期弹窗提醒。
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -19,14 +20,16 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Reminder> _items = <Reminder>[];
   bool _loading = true;
   bool _checking = false;
-  DateTime _now = DateTime.now();
   Timer? _ticker;
+
+  int _navIndex = 0;
+  int _timeFilter = 0; // 0 全部 / 1 七天内到期 / 2 已过期
 
   @override
   void initState() {
     super.initState();
     _load();
-    // Web 预览靠轮询检测到期；原生端也会同步调度系统本地通知。
+    // Web 端靠轮询按频率触发提醒；原生端同时调度了系统本地通知。
     _ticker = Timer.periodic(const Duration(seconds: 5), (_) => _tick());
   }
 
@@ -38,7 +41,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final items = await ReminderStore.load();
-    items.sort((a, b) => a.dueAt.compareTo(b.dueAt));
     if (!mounted) return;
     setState(() {
       _items = items;
@@ -51,29 +53,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _tick() {
     final now = DateTime.now();
-    if (mounted) setState(() => _now = now);
+    if (mounted) setState(() {});
     _checkDue(now);
   }
 
   Future<void> _checkDue(DateTime now) async {
     if (_checking) return;
-    final due = _items
-        .where((r) => !r.done && !r.notified && !r.dueAt.isAfter(now))
-        .toList();
+    final due = _items.where((r) => r.shouldNotifyAt(now)).toList();
     if (due.isEmpty) return;
 
     _checking = true;
     try {
-      final ids = due.map((e) => e.id).toSet();
       if (mounted) {
         setState(() {
-          _items = _items
-              .map((r) => ids.contains(r.id) ? r.copyWith(notified: true) : r)
-              .toList();
+          _items = _items.map((r) {
+            final hit = due.any((d) => d.id == r.id);
+            return hit ? r.copyWith(lastNotifiedAt: now) : r;
+          }).toList();
         });
       }
       await _persist();
-      if (mounted) _showDueDialog(due.first);
+      if (mounted) {
+        _showDueDialog(due.first);
+        if (due.length > 1) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('另有 ${due.length - 1} 条也到期待提醒')),
+          );
+        }
+      }
     } finally {
       _checking = false;
     }
@@ -101,7 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
       } else {
         _items.add(result);
       }
-      _items.sort((a, b) => a.dueAt.compareTo(b.dueAt));
+      _items.sort((a, b) => a.expireAt.compareTo(b.expireAt));
     });
     await _persist();
     await NotificationService.instance.schedule(result);
@@ -115,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _toggleDone(Reminder reminder) async {
     await NotificationService.instance.cancel(reminder);
-    final updated = reminder.copyWith(done: !reminder.done, notified: true);
+    final updated = reminder.copyWith(done: !reminder.done, clearLastNotified: true);
     setState(() {
       final index = _items.indexWhere((e) => e.id == reminder.id);
       if (index >= 0) _items[index] = updated;
@@ -123,14 +130,32 @@ class _HomeScreenState extends State<HomeScreen> {
     await _persist();
   }
 
+  Future<void> _clearFinished() async {
+    final finished = _items.where((r) => r.done).toList();
+    if (finished.isEmpty) return;
+    for (final reminder in finished) {
+      await NotificationService.instance.cancel(reminder);
+    }
+    setState(() => _items.removeWhere((r) => r.done));
+    await _persist();
+  }
+
   void _testReminder() {
-    final demo = Reminder(
-      id: 'preview-demo',
-      title: '这是一条测试提醒',
-      note: '到时间后，就会这样弹出来提醒你',
-      dueAt: DateTime.now(),
+    _showDueDialog(
+      Reminder(
+        id: 'preview-demo',
+        title: '星巴克买一送一券',
+        note: '今天不用就过期啦，记得用掉',
+        category: ReminderCategory.coupon,
+        emoji: '🎫',
+        colorIndex: 0,
+        expireAt: DateTime.now(),
+        repeatMode: ReminderRepeat.daily,
+        remindHour: 9,
+        remindMinute: 0,
+        createdAt: DateTime.now(),
+      ),
     );
-    _showDueDialog(demo);
   }
 
   void _showDueDialog(Reminder reminder) {
@@ -140,18 +165,17 @@ class _HomeScreenState extends State<HomeScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
         ),
+        backgroundColor: CardPalette.bg(reminder.colorIndex),
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.alarm, color: Colors.red),
-            ),
+            Text(reminder.emoji, style: const TextStyle(fontSize: 26)),
             const SizedBox(width: 10),
-            const Text('时间到了'),
+            const Expanded(
+              child: Text(
+                '该提醒你了',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+            ),
           ],
         ),
         content: Column(
@@ -160,16 +184,23 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Text(
               reminder.title,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             if (reminder.note.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(reminder.note),
             ],
             const SizedBox(height: 12),
-            Text(
-              '提醒时间：${_formatDateTime(reminder.dueAt)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${reminder.repeatMode.label} ${reminder.timeLabel} · ${_dayLabel(reminder.daysLeft)}',
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
           ],
         ),
@@ -190,17 +221,73 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  List<Reminder> get _visibleItems {
+    var list = _items.where((reminder) {
+      switch (_navIndex) {
+        case 1:
+          return reminder.category == ReminderCategory.coupon && !reminder.done;
+        case 2:
+          return reminder.category == ReminderCategory.task && !reminder.done;
+        case 3:
+          return reminder.done;
+        default:
+          return !reminder.done;
+      }
+    }).toList();
+
+    if (_timeFilter == 1) {
+      list = list
+          .where((r) => !r.isExpired && r.daysLeft <= 7)
+          .toList();
+    } else if (_timeFilter == 2) {
+      list = list.where((r) => r.isExpired).toList();
+    }
+
+    list.sort((a, b) => a.expireAt.compareTo(b.expireAt));
+    return list;
+  }
+
+  Map<String, List<Reminder>> _grouped(List<Reminder> list) {
+    final groups = <String, List<Reminder>>{
+      '即将过期': <Reminder>[],
+      '以后到期': <Reminder>[],
+      '已过期': <Reminder>[],
+      '已完成': <Reminder>[],
+    };
+    for (final reminder in list) {
+      if (reminder.done) {
+        groups['已完成']!.add(reminder);
+      } else if (reminder.isExpired) {
+        groups['已过期']!.add(reminder);
+      } else if (reminder.daysLeft <= 7) {
+        groups['即将过期']!.add(reminder);
+      } else {
+        groups['以后到期']!.add(reminder);
+      }
+    }
+    return groups..removeWhere((key, value) => value.isEmpty);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pending =
-        _items.where((r) => !r.done).toList()..sort((a, b) => a.dueAt.compareTo(b.dueAt));
-    final finished =
-        _items.where((r) => r.done).toList()..sort((a, b) => b.dueAt.compareTo(a.dueAt));
+    final pendingCount = _items.where((r) => !r.done).length;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('提醒备忘'),
         centerTitle: true,
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '到期提醒',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            Text(
+              '管理你的券与事项 · $pendingCount 条待办',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
         actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
@@ -208,57 +295,80 @@ class _HomeScreenState extends State<HomeScreen> {
               if (value == 'clear') _clearFinished();
             },
             itemBuilder: (context) => const [
-              PopupMenuItem<String>(
-                value: 'test',
-                child: ListTile(
-                  leading: Icon(Icons.notifications_active_outlined),
-                  title: Text('预览提醒效果'),
-                  dense: true,
-                ),
-              ),
-              PopupMenuItem<String>(
-                value: 'clear',
-                child: ListTile(
-                  leading: Icon(Icons.delete_sweep_outlined),
-                  title: Text('清除已完成'),
-                  dense: true,
-                ),
-              ),
+              PopupMenuItem<String>(value: 'test', child: Text('预览提醒效果')),
+              PopupMenuItem<String>(value: 'clear', child: Text('清除已完成')),
             ],
+          ),
+          IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: '新增提醒',
+            onPressed: () => _openEditor(),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(),
-        icon: const Icon(Icons.add),
-        label: const Text('新增提醒'),
-      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _items.isEmpty
-              ? _buildEmpty()
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                  children: [
-                    Text(
-                      '待办 ${pending.length} 条 · 已完成 ${finished.length} 条',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (pending.isNotEmpty) ...[
-                      _sectionTitle('待办'),
-                      ...pending.map(_buildCard),
-                      const SizedBox(height: 16),
-                    ],
-                    if (finished.isNotEmpty) ...[
-                      _sectionTitle('已完成'),
-                      ...finished.map(_buildCard),
-                    ],
-                  ],
+          : Column(
+              children: [
+                _buildTimeFilter(),
+                Expanded(
+                  child: _visibleItems.isEmpty
+                      ? _buildEmpty()
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                          children: _buildGroupWidgets(),
+                        ),
                 ),
+              ],
+            ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _navIndex,
+        onDestinationSelected: (index) => setState(() => _navIndex = index),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.list_alt_outlined),
+            selectedIcon: Icon(Icons.list_alt),
+            label: '清单',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.local_offer_outlined),
+            selectedIcon: Icon(Icons.local_offer),
+            label: '优惠券',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.push_pin_outlined),
+            selectedIcon: Icon(Icons.push_pin),
+            label: '事项',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.check_circle_outline),
+            selectedIcon: Icon(Icons.check_circle),
+            label: '已完成',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimeFilter() {
+    const labels = <String>['全部', '7 天内到期', '已过期'];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: List.generate(labels.length, (index) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(labels[index]),
+                selected: _timeFilter == index,
+                onSelected: (_) => setState(() => _timeFilter = index),
+              ),
+            );
+          }),
+        ),
+      ),
     );
   }
 
@@ -267,15 +377,15 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.notifications_none, size: 64, color: Colors.grey.shade400),
+          Icon(Icons.card_giftcard_outlined, size: 64, color: Colors.grey.shade400),
           const SizedBox(height: 12),
           Text(
-            '还没有提醒事项',
+            '这里还没有记录',
             style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
           ),
           const SizedBox(height: 6),
           Text(
-            '点右下角「新增提醒」，设个时间就能到点提醒你',
+            '点右上角 + 记下券或事项，设好到期时间和提醒频率',
             style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
             textAlign: TextAlign.center,
           ),
@@ -284,168 +394,159 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _sectionTitle(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(
-          text,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+  List<Widget> _buildGroupWidgets() {
+    final widgets = <Widget>[];
+    for (final entry in _grouped(_visibleItems).entries) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 10, 0, 8),
+          child: Text(
+            '${entry.key} · ${entry.value.length}',
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ),
       );
+      widgets.addAll(entry.value.map(_buildCard));
+    }
+    return widgets;
+  }
 
   Widget _buildCard(Reminder reminder) {
-    final overdue = reminder.isOverdue(_now);
-    final soon = !reminder.done &&
-        !overdue &&
-        reminder.dueAt.difference(_now).inMinutes < 60;
+    final color = CardPalette.accent(reminder.colorIndex);
+    final days = reminder.daysLeft;
 
-    Color accent = Colors.indigo;
-    if (reminder.done) accent = Colors.green;
-    if (soon) accent = Colors.orange;
-    if (overdue) accent = Colors.red;
-
-    final remaining = reminder.dueAt.difference(_now);
-    final status = reminder.done
-        ? '已完成'
-        : overdue
-            ? '已逾期 ${_formatDuration(remaining.abs())}'
-            : '还有 ${_formatDuration(remaining)}';
-
-    return Card(
-      elevation: 0,
+    return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: overdue ? Colors.red.withValues(alpha: 0.4) : Colors.grey.shade300,
+      decoration: BoxDecoration(
+        color: CardPalette.bg(reminder.colorIndex),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: CardPalette.border(reminder.colorIndex)
+              .withValues(alpha: 0.7),
         ),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: accent.withValues(alpha: 0.14),
-          foregroundColor: accent,
-          child: Icon(
-            reminder.done ? Icons.check : Icons.alarm,
-          ),
-        ),
-        title: Text(
-          reminder.title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            decoration: reminder.done ? TextDecoration.lineThrough : null,
-            color: reminder.done ? Colors.grey : null,
-          ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Column(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _openEditor(reminder),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.schedule, size: 13, color: Colors.grey.shade600),
-                  const SizedBox(width: 4),
-                  Text(
-                    _formatDateTime(reminder.dueAt),
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.75),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Text(reminder.emoji, style: const TextStyle(fontSize: 22)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reminder.title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (reminder.note.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        reminder.note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _tag(
+                          '⏳ ${reminder.expireAt.month}月${reminder.expireAt.day}日 · ${_dayLabel(days)}',
+                          color,
+                        ),
+                        _tag(
+                          '🔔 ${reminder.repeatMode.label} ${reminder.timeLabel}',
+                          Colors.grey.shade700,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'edit') _openEditor(reminder);
+                  if (value == 'done') _toggleDone(reminder);
+                  if (value == 'delete') _delete(reminder);
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem<String>(
+                    value: 'edit',
+                    child: ListTile(
+                      leading: Icon(Icons.edit_outlined),
+                      title: Text('编辑'),
+                      dense: true,
+                    ),
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    status,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: accent,
+                  PopupMenuItem<String>(
+                    value: 'done',
+                    child: ListTile(
+                      leading: Icon(reminder.done
+                          ? Icons.undo_outlined
+                          : Icons.check_circle_outline),
+                      title: Text(reminder.done ? '设为待办' : '标记完成'),
+                      dense: true,
+                    ),
+                  ),
+                  const PopupMenuItem<String>(
+                    value: 'delete',
+                    child: ListTile(
+                      leading: Icon(Icons.delete_outline, color: Colors.red),
+                      title: Text('删除', style: TextStyle(color: Colors.red)),
+                      dense: true,
                     ),
                   ),
                 ],
               ),
-              if (reminder.note.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  reminder.note,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                ),
-              ],
             ],
           ),
         ),
-        trailing: PopupMenuButton<String>(
-          onSelected: (value) {
-            if (value == 'edit') _openEditor(reminder);
-            if (value == 'done') _toggleDone(reminder);
-            if (value == 'delete') _delete(reminder);
-          },
-          itemBuilder: (context) => [
-            const PopupMenuItem<String>(
-              value: 'edit',
-              child: ListTile(
-                leading: Icon(Icons.edit_outlined),
-                title: Text('编辑'),
-                dense: true,
-              ),
-            ),
-            PopupMenuItem<String>(
-              value: 'done',
-              child: ListTile(
-                leading: Icon(reminder.done
-                    ? Icons.undo_outlined
-                    : Icons.check_circle_outline),
-                title: Text(reminder.done ? '设为待办' : '标记完成'),
-                dense: true,
-              ),
-            ),
-            const PopupMenuItem<String>(
-              value: 'delete',
-              child: ListTile(
-                leading: Icon(Icons.delete_outline, color: Colors.red),
-                title: Text('删除', style: TextStyle(color: Colors.red)),
-                dense: true,
-              ),
-            ),
-          ],
-        ),
-        onTap: () => _openEditor(reminder),
       ),
     );
   }
 
-  Future<void> _clearFinished() async {
-    final finishedIds =
-        _items.where((r) => r.done).map((e) => e.id).toSet();
-    if (finishedIds.isEmpty) return;
-    for (final reminder in _items.where((r) => r.done)) {
-      await NotificationService.instance.cancel(reminder);
-    }
-    setState(() => _items.removeWhere((r) => finishedIds.contains(r.id)));
-    await _persist();
-  }
+  Widget _tag(String text, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 11,
+            color: color,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
 
-  String _formatDateTime(DateTime dt) {
-    final now = DateTime.now();
-    final time =
-        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
-      return '今天 $time';
-    }
-    final tomorrow = now.add(const Duration(days: 1));
-    if (dt.year == tomorrow.year &&
-        dt.month == tomorrow.month &&
-        dt.day == tomorrow.day) {
-      return '明天 $time';
-    }
-    return '${dt.month}月${dt.day}日 $time';
-  }
-
-  String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes;
-    if (minutes < 1) return '不到 1 分钟';
-    if (minutes < 60) return '$minutes 分钟';
-    final hours = duration.inHours;
-    if (hours < 24) return '$hours 小时 ${minutes % 60} 分';
-    return '${duration.inDays} 天 ${hours % 24} 小时';
-  }
+  String _dayLabel(int days) => switch (days) {
+        > 0 => '剩 $days 天',
+        0 => '今天到期',
+        _ => '已过期 ${-days} 天',
+      };
 }
