@@ -14,7 +14,8 @@ void main() {
 
   testWidgets('首页显示清单与底部导航', (WidgetTester tester) async {
     await tester.pumpWidget(const ReminderApp());
-    expect(find.text('清单'), findsWidgets);
+    // v1.2 起底部导航为优惠券/事项/记账/我的，无「清单」页。
+    expect(find.text('事项'), findsWidgets);
     expect(find.text('优惠券'), findsWidgets);
     expect(find.text('记账'), findsWidgets);
     expect(find.text('我的'), findsWidgets);

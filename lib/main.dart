@@ -14,26 +14,37 @@ void main() async {
 class ReminderApp extends StatelessWidget {
   const ReminderApp({super.key});
 
+  ThemeData _theme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF6CB6D8),
+        brightness: brightness,
+      ),
+      useMaterial3: true,
+      scaffoldBackgroundColor: Colors.transparent,
+      appBarTheme: AppBarTheme(
+        surfaceTintColor: Colors.transparent,
+        iconTheme: IconThemeData(
+          color: dark ? const Color(0xFFE6F0F7) : const Color(0xFF2B5D78),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        selectedColor: dark ? const Color(0xFF2A4A5E) : const Color(0xFFD5ECF7),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: AppConfig.name,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6CB6D8)),
-        useMaterial3: true,
-        scaffoldBackgroundColor: Colors.transparent,
-        appBarTheme: const AppBarTheme(
-          surfaceTintColor: Colors.transparent,
-          iconTheme: IconThemeData(color: Color(0xFF2B5D78)),
-        ),
-        chipTheme: ChipThemeData(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          selectedColor: const Color(0xFFD5ECF7),
-        ),
-      ),
+      // 深色模式跟随系统。
+      themeMode: ThemeMode.system,
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
       home: const HomeScreen(),
     );
   }

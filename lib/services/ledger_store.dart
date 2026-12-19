@@ -36,7 +36,10 @@ class LedgerStore {
       if (!prefs.containsKey(_quarantineKey)) {
         await prefs.setString(_quarantineKey, raw);
       }
-      return StoreLoadResult<LedgerRecord>(items: <LedgerRecord>[], corrupted: true);
+      return StoreLoadResult<LedgerRecord>(
+        items: <LedgerRecord>[],
+        corrupted: true,
+      );
     }
   }
 

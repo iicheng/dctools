@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 import 'glass.dart';
 
 /// iOS 闹钟风格的滚轮选择器（底部弹出玻璃面板）。
@@ -15,11 +17,8 @@ Future<int?> showWheelPicker({
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (ctx) => _WheelSheet(
-      items: items,
-      initialIndex: initialIndex,
-      title: title,
-    ),
+    builder: (ctx) =>
+        _WheelSheet(items: items, initialIndex: initialIndex, title: title),
   );
 }
 
@@ -73,10 +72,10 @@ class _WheelSheetState extends State<_WheelSheet> {
                 ),
                 Text(
                   widget.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF2B5D78),
+                    color: context.ink,
                   ),
                 ),
                 TextButton(
@@ -101,10 +100,7 @@ class _WheelSheetState extends State<_WheelSheet> {
                       (text) => Center(
                         child: Text(
                           text,
-                          style: const TextStyle(
-                            fontSize: 21,
-                            color: Color(0xFF244C60),
-                          ),
+                          style: TextStyle(fontSize: 21, color: context.ink),
                         ),
                       ),
                     )
@@ -214,10 +210,7 @@ class _TripleWheelSheetState extends State<_TripleWheelSheet> {
         .entries
         .map(
           (entry) => FixedExtentScrollController(
-            initialItem: _selected[entry.key].clamp(
-              0,
-              entry.value.length - 1,
-            ),
+            initialItem: _selected[entry.key].clamp(0, entry.value.length - 1),
           ),
         )
         .toList();
@@ -249,14 +242,15 @@ class _TripleWheelSheetState extends State<_TripleWheelSheet> {
                 ),
                 Text(
                   widget.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF2B5D78),
+                    color: context.ink,
                   ),
                 ),
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop<List<int>>(_selected),
+                  onPressed: () =>
+                      Navigator.of(context).pop<List<int>>(_selected),
                   child: const Text('完成'),
                 ),
               ],
@@ -282,9 +276,9 @@ class _TripleWheelSheetState extends State<_TripleWheelSheet> {
                             (text) => Center(
                               child: Text(
                                 text,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 20,
-                                  color: Color(0xFF244C60),
+                                  color: context.ink,
                                 ),
                               ),
                             ),

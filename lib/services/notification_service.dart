@@ -51,10 +51,10 @@ class NotificationService {
         AndroidInitializationSettings('@mipmap/ic_launcher');
     const DarwinInitializationSettings darwinSettings =
         DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestSoundPermission: true,
-      requestBadgePermission: true,
-    );
+          requestAlertPermission: true,
+          requestSoundPermission: true,
+          requestBadgePermission: true,
+        );
 
     await _plugin.initialize(
       settings: const InitializationSettings(
@@ -70,7 +70,8 @@ class NotificationService {
     if (kIsWeb || !_ready) return;
     await _plugin
         .resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>()
+          IOSFlutterLocalNotificationsPlugin
+        >()
         ?.requestPermissions(alert: true, badge: true, sound: true);
   }
 
@@ -103,10 +104,10 @@ class NotificationService {
       final leadText = lead <= 0
           ? '到期提醒'
           : lead < 60
-              ? '还有 $lead 分钟到期'
-              : lead < 1440
-                  ? '还有 ${lead ~/ 60} 小时到期'
-                  : '还有 ${lead ~/ 1440} 天到期';
+          ? '还有 $lead 分钟到期'
+          : lead < 1440
+          ? '还有 ${lead ~/ 60} 小时到期'
+          : '还有 ${lead ~/ 1440} 天到期';
       await _plugin.zonedSchedule(
         id: reminder.notificationBase + rank,
         title: '${reminder.emoji} ${reminder.title} · $leadText',

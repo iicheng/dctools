@@ -17,10 +17,7 @@ void main() {
     expect(await ReminderStore.hasQuarantine(), isTrue);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('dctools.reminders.v2'), '{损坏的JSON');
-    expect(
-      prefs.getString('dctools.reminders.v2.quarantine'),
-      '{损坏的JSON',
-    );
+    expect(prefs.getString('dctools.reminders.v2.quarantine'), '{损坏的JSON');
   });
 
   test('旧版 v1 备份可导入', () {

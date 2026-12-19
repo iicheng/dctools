@@ -8,7 +8,9 @@ import '../models/reminder.dart';
 import '../services/ledger_store.dart';
 import '../services/notification_service.dart';
 import '../services/reminder_store.dart';
+import '../services/settings_store.dart';
 import '../theme.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/glass.dart';
 import '../widgets/liquid_bottom_nav.dart';
 import 'ledger_screen.dart';
@@ -29,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final PageController _pageController = PageController();
   List<Reminder> _items = <Reminder>[];
   List<LedgerRecord> _ledgers = <LedgerRecord>[];
+  AppSettings _settings = const AppSettings();
   bool _loading = true;
   bool _checking = false;
   // 5 秒仅用于到期提醒轮询；UI 倒计时低频刷新，避免每 5 秒重建全部页面。
@@ -89,10 +92,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final ledgerResult = await LedgerStore.loadResult();
     final items = reminderResult.items;
     final ledgers = ledgerResult.items;
+    final settings = await SettingsStore.load();
     if (!mounted) return;
     setState(() {
       _items = items;
       _ledgers = ledgers;
+      _settings = settings;
       _loading = false;
     });
     await NotificationService.instance.rescheduleAll(items);
@@ -165,6 +170,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _delete(Reminder reminder) async {
+    // 单条/滑动删除都先弹窗确认，确认后删除并保留撤销兜底。
+    final confirmed = await showDeleteConfirm(
+      context,
+      title: '删除提醒',
+      content: '确定删除「${reminder.title}」吗？',
+    );
+    if (!confirmed || !mounted) return;
     final index = _items.indexWhere((e) => e.id == reminder.id);
     setState(() => _items.removeWhere((e) => e.id == reminder.id));
     await _persistReminders();
@@ -206,9 +218,9 @@ class _HomeScreenState extends State<HomeScreen> {
     await _persistReminders();
     await NotificationService.instance.rescheduleAll(_items);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已复制一条，点开可改日期')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已复制一条，点开可改日期')));
     }
   }
 
@@ -237,7 +249,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _recordExpense(Reminder reminder) async {
     final result = await Navigator.of(context).push<LedgerRecord>(
       MaterialPageRoute<LedgerRecord>(
-        builder: (_) => LedgerEditor(initialTitle: reminder.title),
+        builder: (_) => LedgerEditor(
+          initialTitle: reminder.title,
+          customCategories: _settings.customCategories,
+        ),
       ),
     );
     if (result != null) await _addLedger(result);
@@ -271,13 +286,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _restoreData() async {
     final items = await ReminderStore.load();
     final ledgers = await LedgerStore.load();
+    final settings = await SettingsStore.load();
     if (!mounted) return;
     setState(() {
-      _items = items
-        ..sort((a, b) => a.expireAt.compareTo(b.expireAt));
+      _items = items..sort((a, b) => a.expireAt.compareTo(b.expireAt));
       _ledgers = ledgers;
+      _settings = settings;
     });
     await NotificationService.instance.rescheduleAll(items);
+  }
+
+  Future<void> _updateSettings(AppSettings settings) async {
+    setState(() => _settings = settings);
+    await SettingsStore.save(settings);
   }
 
   /// 当前导航分类对应的记录集合（用于批量操作）。
@@ -293,9 +314,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final scope = _currentScope.where((r) => !r.done).toList();
     if (scope.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('当前没有待办提醒')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('当前没有待办提醒')));
       }
       return;
     }
@@ -333,30 +354,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final scope = _currentScope;
     if (scope.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('当前没有提醒')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('当前没有提醒')));
       }
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('批量删除'),
-        content: Text('将删除当前列表的全部 ${scope.length} 条提醒，不可恢复。确定继续？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(c).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(c).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+    final confirmed = await showDeleteConfirm(
+      context,
+      title: '批量删除',
+      content: '将删除当前列表的全部 ${scope.length} 条提醒，不可恢复。确定继续？',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final ids = scope.map((r) => r.id).toSet();
     setState(() => _items.removeWhere((r) => ids.contains(r.id)));
     await _persistReminders();
@@ -367,14 +376,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final finished = _items.where((r) => r.done).toList();
     if (finished.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('暂无已完成记录')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('暂无已完成记录')));
       }
       return;
     }
-    for (final reminder in finished) {
-      }
+    final confirmed = await showDeleteConfirm(
+      context,
+      title: '清除已完成',
+      content: '将删除全部 ${finished.length} 条已完成提醒，确定继续？',
+      confirmLabel: '清除',
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _items.removeWhere((r) => r.done));
     await _persistReminders();
     await NotificationService.instance.rescheduleAll(_items);
@@ -386,14 +400,40 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _deleteLedger(LedgerRecord record) async {
+    final confirmed = await showDeleteConfirm(
+      context,
+      title: '删除记账',
+      content: '确定删除「${record.title}」${formatCents(record.amountCents)} 吗？',
+    );
+    if (!confirmed || !mounted) return;
+    final index = _ledgers.indexWhere((e) => e.id == record.id);
     setState(() => _ledgers.removeWhere((e) => e.id == record.id));
     await _persistLedgers();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('已删除「${record.title}」'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () async {
+            setState(() {
+              final at = index < 0 || index > _ledgers.length
+                  ? _ledgers.length
+                  : index;
+              _ledgers.insert(at, record);
+            });
+            await _persistLedgers();
+          },
+        ),
+      ),
+    );
   }
 
   void _openLedgerEditor() async {
     final result = await Navigator.of(context).push<LedgerRecord>(
       MaterialPageRoute<LedgerRecord>(
-        builder: (_) => const LedgerEditor(),
+        builder: (_) =>
+            LedgerEditor(customCategories: _settings.customCategories),
       ),
     );
     if (result != null) await _addLedger(result);
@@ -402,7 +442,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openStats() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => StatsScreen(reminders: _items, records: _ledgers),
+        builder: (_) => StatsScreen(
+          reminders: _items,
+          records: _ledgers,
+          customCategories: _settings.customCategories,
+        ),
       ),
     );
   }
@@ -440,10 +484,11 @@ class _HomeScreenState extends State<HomeScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: CardPalette.bgFor(
+          reminder.colorIndex,
+          Theme.of(context).brightness,
         ),
-        backgroundColor: CardPalette.bg(reminder.colorIndex),
         title: Row(
           children: [
             Text(reminder.emoji, style: const TextStyle(fontSize: 26)),
@@ -494,15 +539,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _dayLabel(int days) => switch (days) {
-        > 0 => '剩 $days 天',
-        0 => '今天到期',
-        _ => '已过期 ${-days} 天',
-      };
+    > 0 => '剩 $days 天',
+    0 => '今天到期',
+    _ => '已过期 ${-days} 天',
+  };
 
-  List<Reminder> _forCategory(ReminderCategory category) => _items
-      .where((r) => r.category == category)
-      .map((r) => r)
-      .toList();
+  List<Reminder> _forCategory(ReminderCategory category) =>
+      _items.where((r) => r.category == category).map((r) => r).toList();
 
   Widget _listPage(ReminderCategory? category) {
     final source = category == null ? _items : _forCategory(category);
@@ -522,21 +565,23 @@ class _HomeScreenState extends State<HomeScreen> {
       emptyIcon: category == ReminderCategory.coupon
           ? Icons.local_offer_outlined
           : category == ReminderCategory.task
-              ? Icons.push_pin_outlined
-              : Icons.checklist_outlined,
+          ? Icons.push_pin_outlined
+          : Icons.checklist_outlined,
       emptyHint: category == ReminderCategory.coupon
           ? '右上角 + 记下即将过期的券'
           : category == ReminderCategory.task
-              ? '右上角 + 记下要做的事'
-              : '右上角 + 记下券或事项',
+          ? '右上角 + 记下要做的事'
+          : '右上角 + 记下券或事项',
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final subtitle = switch (_navIndex) {
-      0 => '优惠券 · ${_forCategory(ReminderCategory.coupon).where((r) => !r.done).length} 张',
-      1 => '事项 · ${_forCategory(ReminderCategory.task).where((r) => !r.done).length} 件',
+      0 =>
+        '优惠券 · ${_forCategory(ReminderCategory.coupon).where((r) => !r.done).length} 张',
+      1 =>
+        '事项 · ${_forCategory(ReminderCategory.task).where((r) => !r.done).length} 件',
       2 => '记录每一笔收支',
       _ => '记录与设置',
     };
@@ -553,10 +598,10 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Text(
               _navIndex == 3 ? AppConfig.name : _navItems[_navIndex].label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF2B5D78),
+                color: context.ink,
               ),
             ),
             Text(
@@ -576,8 +621,14 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (context) => [
               const PopupMenuItem<String>(value: 'test', child: Text('预览提醒效果')),
               if (_navIndex <= 1) ...const [
-                PopupMenuItem<String>(value: 'batchDone', child: Text('批量完成本页')),
-                PopupMenuItem<String>(value: 'batchDelete', child: Text('批量删除本页')),
+                PopupMenuItem<String>(
+                  value: 'batchDone',
+                  child: Text('批量完成本页'),
+                ),
+                PopupMenuItem<String>(
+                  value: 'batchDelete',
+                  child: Text('批量删除本页'),
+                ),
               ],
               const PopupMenuItem<String>(value: 'clear', child: Text('清除已完成')),
             ],
@@ -603,10 +654,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       records: _ledgers,
                       onAdd: _addLedger,
                       onDelete: _deleteLedger,
+                      settings: _settings,
+                      onSettingsChanged: _updateSettings,
                     ),
                     ProfileScreen(
                       reminders: _items,
                       records: _ledgers,
+                      settings: _settings,
                       onOpenStats: _openStats,
                       onClearFinished: _clearFinished,
                       onRestored: _restoreData,

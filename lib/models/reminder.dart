@@ -3,16 +3,16 @@ enum ReminderCategory { coupon, task, other }
 
 extension ReminderCategoryX on ReminderCategory {
   String get label => switch (this) {
-        ReminderCategory.coupon => '优惠券',
-        ReminderCategory.task => '事项',
-        ReminderCategory.other => '其他',
-      };
+    ReminderCategory.coupon => '优惠券',
+    ReminderCategory.task => '事项',
+    ReminderCategory.other => '其他',
+  };
 
   String get defaultEmoji => switch (this) {
-        ReminderCategory.coupon => '🎫',
-        ReminderCategory.task => '📌',
-        ReminderCategory.other => '📝',
-      };
+    ReminderCategory.coupon => '🎫',
+    ReminderCategory.task => '📌',
+    ReminderCategory.other => '📝',
+  };
 }
 
 /// 提醒频率：仅到期当天 / 每天 / 隔天 / 每3天 / 每周。
@@ -20,21 +20,21 @@ enum ReminderRepeat { once, daily, every2Days, every3Days, weekly }
 
 extension ReminderRepeatX on ReminderRepeat {
   String get label => switch (this) {
-        ReminderRepeat.once => '仅到期日',
-        ReminderRepeat.daily => '每天',
-        ReminderRepeat.every2Days => '隔天',
-        ReminderRepeat.every3Days => '每 3 天',
-        ReminderRepeat.weekly => '每周',
-      };
+    ReminderRepeat.once => '仅到期日',
+    ReminderRepeat.daily => '每天',
+    ReminderRepeat.every2Days => '隔天',
+    ReminderRepeat.every3Days => '每 3 天',
+    ReminderRepeat.weekly => '每周',
+  };
 
   /// 每次提醒间隔的天数；null 表示只在到期当天提醒一次。
   int? get intervalDays => switch (this) {
-        ReminderRepeat.once => null,
-        ReminderRepeat.daily => 1,
-        ReminderRepeat.every2Days => 2,
-        ReminderRepeat.every3Days => 3,
-        ReminderRepeat.weekly => 7,
-      };
+    ReminderRepeat.once => null,
+    ReminderRepeat.daily => 1,
+    ReminderRepeat.every2Days => 2,
+    ReminderRepeat.every3Days => 3,
+    ReminderRepeat.weekly => 7,
+  };
 }
 
 /// 可选的「到期前提醒」提前量（分钟），支持多选。
@@ -93,22 +93,22 @@ class Reminder {
   final DateTime createdAt;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'title': title,
-        'note': note,
-        'category': category.name,
-        'emoji': emoji,
-        'colorIndex': colorIndex,
-        'expireAt': expireAt.millisecondsSinceEpoch,
-        'repeatMode': repeatMode.name,
-        'remindHour': remindHour,
-        'remindMinute': remindMinute,
-        'leadMinutes': leadMinutes,
-        'lastNotifiedAt': lastNotifiedAt?.millisecondsSinceEpoch,
-        'snoozeUntil': snoozeUntil?.millisecondsSinceEpoch,
-        'done': done,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'title': title,
+    'note': note,
+    'category': category.name,
+    'emoji': emoji,
+    'colorIndex': colorIndex,
+    'expireAt': expireAt.millisecondsSinceEpoch,
+    'repeatMode': repeatMode.name,
+    'remindHour': remindHour,
+    'remindMinute': remindMinute,
+    'leadMinutes': leadMinutes,
+    'lastNotifiedAt': lastNotifiedAt?.millisecondsSinceEpoch,
+    'snoozeUntil': snoozeUntil?.millisecondsSinceEpoch,
+    'done': done,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
 
   factory Reminder.fromJson(Map<String, dynamic> json) {
     final rawLeads = json['leadMinutes'];
@@ -171,26 +171,25 @@ class Reminder {
     bool? clearSnooze,
     bool? done,
     DateTime? createdAt,
-  }) =>
-      Reminder(
-        id: id ?? this.id,
-        title: title ?? this.title,
-        note: note ?? this.note,
-        category: category ?? this.category,
-        emoji: emoji ?? this.emoji,
-        colorIndex: colorIndex ?? this.colorIndex,
-        expireAt: expireAt ?? this.expireAt,
-        repeatMode: repeatMode ?? this.repeatMode,
-        remindHour: remindHour ?? this.remindHour,
-        remindMinute: remindMinute ?? this.remindMinute,
-        leadMinutes: leadMinutes ?? this.leadMinutes,
-        lastNotifiedAt:
-            clearLastNotified == true ? null : lastNotifiedAt ?? this.lastNotifiedAt,
-        snoozeUntil:
-            clearSnooze == true ? null : snoozeUntil ?? this.snoozeUntil,
-        done: done ?? this.done,
-        createdAt: createdAt ?? this.createdAt,
-      );
+  }) => Reminder(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    note: note ?? this.note,
+    category: category ?? this.category,
+    emoji: emoji ?? this.emoji,
+    colorIndex: colorIndex ?? this.colorIndex,
+    expireAt: expireAt ?? this.expireAt,
+    repeatMode: repeatMode ?? this.repeatMode,
+    remindHour: remindHour ?? this.remindHour,
+    remindMinute: remindMinute ?? this.remindMinute,
+    leadMinutes: leadMinutes ?? this.leadMinutes,
+    lastNotifiedAt: clearLastNotified == true
+        ? null
+        : lastNotifiedAt ?? this.lastNotifiedAt,
+    snoozeUntil: clearSnooze == true ? null : snoozeUntil ?? this.snoozeUntil,
+    done: done ?? this.done,
+    createdAt: createdAt ?? this.createdAt,
+  );
 
   /// 稳定哈希得到的通知 ID，范围 0..0x1FFFFFF（25 bit）。
   ///
@@ -241,9 +240,8 @@ class Reminder {
   }
 
   /// 到期前提醒的时间点：expireAt 减去各提前量。
-  List<DateTime> leadTimes() => leadMinutes
-      .map((m) => expireAt.subtract(Duration(minutes: m)))
-      .toList();
+  List<DateTime> leadTimes() =>
+      leadMinutes.map((m) => expireAt.subtract(Duration(minutes: m))).toList();
 
   /// 生成 [from] 到 [until] 之间的全部提醒时间点，升序、相邻 30 秒内去重。
   /// Web 轮询和原生调度共用此方法，避免两套逻辑漂移。
@@ -265,12 +263,18 @@ class Reminder {
     var day = DateTime(from.year, from.month, from.day);
     var guard = 0;
     while (!day.isAfter(endDay) && guard < 120) {
-      final due =
-          DateTime(day.year, day.month, day.day, remindHour, remindMinute);
+      final due = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        remindHour,
+        remindMinute,
+      );
       if (!due.isBefore(from) && !due.isAfter(until)) {
         final offset = day.difference(startDay).inDays;
-        final matches =
-            interval == null ? day == endDay : offset >= 0 && offset % interval == 0;
+        final matches = interval == null
+            ? day == endDay
+            : offset >= 0 && offset % interval == 0;
         if (matches) points.add(due);
       }
       day = day.add(const Duration(days: 1));

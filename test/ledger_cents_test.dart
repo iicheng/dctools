@@ -44,8 +44,8 @@ void main() {
     );
     expect(
       reminder.upcomingNotificationTimes().any(
-            (t) => t.difference(snooze).inSeconds.abs() < 2,
-          ),
+        (t) => t.difference(snooze).inSeconds.abs() < 2,
+      ),
       isTrue,
     );
   });

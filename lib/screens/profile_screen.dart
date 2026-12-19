@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+
+import '../theme.dart';
 import 'package:flutter/services.dart';
 
 import '../config.dart';
 import '../models/ledger.dart';
 import '../models/reminder.dart';
 import '../services/backup_service.dart';
+import '../services/settings_store.dart';
 import '../widgets/glass.dart';
 
 /// 我的页：记录概况 + 入口（数据统计 / 备份恢复 / 清除已完成）+ 开发者与版本。
@@ -16,14 +19,17 @@ class ProfileScreen extends StatelessWidget {
     required this.onOpenStats,
     required this.onClearFinished,
     required this.onRestored,
+    this.settings = const AppSettings(),
   });
 
   final List<Reminder> reminders;
   final List<LedgerRecord> records;
   final VoidCallback onOpenStats;
   final VoidCallback onClearFinished;
+
   /// 导入成功后由主页重新载入数据并重建通知。
   final Future<void> Function() onRestored;
+  final AppSettings settings;
 
   @override
   Widget build(BuildContext context) {
@@ -72,19 +78,25 @@ class ProfileScreen extends StatelessWidget {
                   children: [
                     Text(
                       AppConfig.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF2B5D78),
+                        color: context.ink,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '管好券与事项，也管好每一笔账',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
                     ),
                     const SizedBox(height: 8),
-                    GlassTag(text: AppConfig.versionLabel, icon: Icons.info_outline),
+                    GlassTag(
+                      text: AppConfig.versionLabel,
+                      icon: Icons.info_outline,
+                    ),
                   ],
                 ),
               ),
@@ -96,19 +108,22 @@ class ProfileScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 14),
                 child: Row(
                   children: [
-                    Icon(Icons.insights_rounded,
-                        size: 20, color: Color(0xFF4C8AA8)),
+                    Icon(
+                      Icons.insights_rounded,
+                      size: 20,
+                      color: Color(0xFF4C8AA8),
+                    ),
                     SizedBox(width: 8),
                     Text(
                       '我的记录',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF2B5D78),
+                        color: context.ink,
                       ),
                     ),
                   ],
@@ -126,10 +141,16 @@ class ProfileScreen extends StatelessWidget {
               Row(
                 children: [
                   _countCell('记账笔数', '${records.length}', Colors.teal),
-                  _countCell('累计支出',
-                      formatCents(expenseTotal), Colors.red.shade400),
-                  _countCell('累计收入',
-                      formatCents(incomeTotal), Colors.green.shade600),
+                  _countCell(
+                    '累计支出',
+                    formatCents(expenseTotal),
+                    Colors.red.shade400,
+                  ),
+                  _countCell(
+                    '累计收入',
+                    formatCents(incomeTotal),
+                    Colors.green.shade600,
+                  ),
                 ],
               ),
             ],
@@ -148,8 +169,11 @@ class ProfileScreen extends StatelessWidget {
                     color: const Color(0xFFE3F2FA),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.bar_chart_rounded,
-                      color: Color(0xFF3D8CA6), size: 20),
+                  child: const Icon(
+                    Icons.bar_chart_rounded,
+                    color: Color(0xFF3D8CA6),
+                    size: 20,
+                  ),
                 ),
                 title: const Text('数据统计'),
                 subtitle: const Text('提醒与收支的可视化统计'),
@@ -165,8 +189,11 @@ class ProfileScreen extends StatelessWidget {
                     color: const Color(0xFFE8F5EC),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.backup_outlined,
-                      color: Color(0xFF3D8A6A), size: 20),
+                  child: const Icon(
+                    Icons.backup_outlined,
+                    color: Color(0xFF3D8A6A),
+                    size: 20,
+                  ),
                 ),
                 title: const Text('备份与恢复'),
                 subtitle: const Text('导出文件或文本备份，换机可恢复'),
@@ -182,8 +209,11 @@ class ProfileScreen extends StatelessWidget {
                     color: const Color(0xFFFFEBEA),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.delete_sweep_outlined,
-                      color: Colors.red, size: 20),
+                  child: const Icon(
+                    Icons.delete_sweep_outlined,
+                    color: Colors.red,
+                    size: 20,
+                  ),
                 ),
                 title: const Text('清除已完成'),
                 subtitle: Text('当前有 $done 条已完成记录'),
@@ -196,15 +226,18 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(height: 28),
         Column(
           children: [
-            const Icon(Icons.favorite_border_rounded,
-                size: 22, color: Color(0xFFE08AA0)),
+            const Icon(
+              Icons.favorite_border_rounded,
+              size: 22,
+              color: Color(0xFFE08AA0),
+            ),
             const SizedBox(height: 8),
             Text(
               '开发者：${AppConfig.developer}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF2B5D78),
+                color: context.ink,
               ),
             ),
             const SizedBox(height: 4),
@@ -256,7 +289,7 @@ class ProfileScreen extends StatelessWidget {
                   at == null
                       ? '还没有导出过备份'
                       : '上次备份：${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')} '
-                          '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
+                            '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
                   style: const TextStyle(fontSize: 12, color: Colors.grey),
                   textAlign: TextAlign.center,
                 );
@@ -270,6 +303,8 @@ class ProfileScreen extends StatelessWidget {
                 await BackupService.exportAsFile(
                   reminders: reminders,
                   ledgers: records,
+                  customCategories: settings.customCategories,
+                  monthlyBudgetCents: settings.monthlyBudgetCents,
                 );
                 if (ctx.mounted) Navigator.of(ctx).pop();
               },
@@ -302,6 +337,8 @@ class ProfileScreen extends StatelessWidget {
                 final text = BackupService.exportJson(
                   reminders: reminders,
                   ledgers: records,
+                  customCategories: settings.customCategories,
+                  monthlyBudgetCents: settings.monthlyBudgetCents,
                 );
                 await Clipboard.setData(ClipboardData(text: text));
                 await BackupService.markExported();
@@ -355,9 +392,9 @@ class ProfileScreen extends StatelessWidget {
               final data = BackupService.parseImport(controller.text.trim());
               if (data == null) {
                 if (ctx.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('备份文本格式不正确')),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('备份文本格式不正确')));
                 }
                 return;
               }
@@ -373,10 +410,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmAndRestore(
-    BuildContext context,
-    BackupData data,
-  ) async {
+  Future<void> _confirmAndRestore(BuildContext context, BackupData data) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -401,26 +435,30 @@ class ProfileScreen extends StatelessWidget {
     await BackupService.restore(data);
     await onRestored();
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('恢复成功')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('恢复成功')));
     }
   }
 
   Widget _countCell(String label, String value, Color color) => Expanded(
-        child: Column(
-          children: [
-            Text(value,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                )),
-            const SizedBox(height: 3),
-            Text(label,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                textAlign: TextAlign.center),
-          ],
+    child: Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
         ),
-      );
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    ),
+  );
 }

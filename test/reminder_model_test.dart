@@ -28,17 +28,27 @@ void main() {
     final now = DateTime(2026, 12, 18, 8, 0);
 
     test('once 模式在到期日按 remindHour 生成时间点', () {
-      final r = makeReminder(now: now, repeat: ReminderRepeat.once, remindHour: 9);
+      final r = makeReminder(
+        now: now,
+        repeat: ReminderRepeat.once,
+        remindHour: 9,
+      );
       final points = r.upcomingNotificationTimes();
       // 到期日 21 日的 09:00 必须在调度点里
       expect(
-        points.any((p) => p.year == 2026 && p.month == 12 && p.day == 21 && p.hour == 9),
+        points.any(
+          (p) => p.year == 2026 && p.month == 12 && p.day == 21 && p.hour == 9,
+        ),
         isTrue,
       );
     });
 
     test('once 模式 shouldNotifyAt 与调度点一致', () {
-      final r = makeReminder(now: now, repeat: ReminderRepeat.once, remindHour: 9);
+      final r = makeReminder(
+        now: now,
+        repeat: ReminderRepeat.once,
+        remindHour: 9,
+      );
       final atDueDay = DateTime(2026, 12, 21, 9, 0, 10);
       expect(r.shouldNotifyAt(atDueDay), isTrue);
     });
@@ -46,7 +56,10 @@ void main() {
     test('过期后不再调度', () {
       final r = makeReminder(now: now, repeat: ReminderRepeat.daily);
       final afterExpire = r.expireAt.add(const Duration(days: 2));
-      expect(r.upcomingNotificationTimes().any((p) => p.isAfter(afterExpire)), isFalse);
+      expect(
+        r.upcomingNotificationTimes().any((p) => p.isAfter(afterExpire)),
+        isFalse,
+      );
     });
 
     test('调度点数量受 maxPoints 限制且取最早', () {
@@ -65,10 +78,14 @@ void main() {
     });
 
     test('base 预留 64 个 ID 不与相邻记录重叠', () {
-      final a = makeReminder(now: DateTime.now(), repeat: ReminderRepeat.once)
-          .copyWith(id: 'a');
-      final b = makeReminder(now: DateTime.now(), repeat: ReminderRepeat.once)
-          .copyWith(id: 'b');
+      final a = makeReminder(
+        now: DateTime.now(),
+        repeat: ReminderRepeat.once,
+      ).copyWith(id: 'a');
+      final b = makeReminder(
+        now: DateTime.now(),
+        repeat: ReminderRepeat.once,
+      ).copyWith(id: 'b');
       // 两个不同 id 的 base 至少相差 64（极小概率哈希冲突除外）
       expect((a.notificationBase - b.notificationBase).abs() >= 64, isTrue);
     });

@@ -41,9 +41,11 @@ class _ReminderEditorState extends State<ReminderEditor> {
     _hour = existing?.remindHour ?? 9;
     _minute = existing?.remindMinute ?? 0;
     _leadMinutes = List<int>.from(existing?.leadMinutes ?? <int>[0]);
-    _expireAt = existing?.expireAt ?? DateTime.now()
-        .add(const Duration(days: 7))
-        .copyWith(hour: 23, minute: 59);
+    _expireAt =
+        existing?.expireAt ??
+        DateTime.now()
+            .add(const Duration(days: 7))
+            .copyWith(hour: 23, minute: 59);
     if (existing == null) _loadLastChoices();
   }
 
@@ -164,9 +166,9 @@ class _ReminderEditorState extends State<ReminderEditor> {
   Future<void> _save() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先填写标题')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先填写标题')));
       return;
     }
     final existing = widget.reminder;
@@ -191,24 +193,24 @@ class _ReminderEditorState extends State<ReminderEditor> {
   }
 
   Widget _sectionTitle(String text, {IconData? icon}) => Padding(
-        padding: const EdgeInsets.only(bottom: 10, top: 2),
-        child: Row(
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 16, color: const Color(0xFF4C8AA8)),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              text,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF2B5D78),
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.only(bottom: 10, top: 2),
+    child: Row(
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 16, color: const Color(0xFF4C8AA8)),
+          const SizedBox(width: 6),
+        ],
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: context.ink,
+          ),
         ),
-      );
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +325,9 @@ class _ReminderEditorState extends State<ReminderEditor> {
                     _sectionTitle('卡片颜色', icon: Icons.palette_outlined),
                     Wrap(
                       spacing: 12,
-                      children: List.generate(CardPalette.backgrounds.length, (index) {
+                      children: List.generate(CardPalette.backgrounds.length, (
+                        index,
+                      ) {
                         final selected = _colorIndex == index;
                         return GestureDetector(
                           onTap: () => setState(() => _colorIndex = index),
@@ -341,8 +345,9 @@ class _ReminderEditorState extends State<ReminderEditor> {
                               boxShadow: selected
                                   ? <BoxShadow>[
                                       BoxShadow(
-                                        color: CardPalette.accent(index)
-                                            .withValues(alpha: 0.4),
+                                        color: CardPalette.accent(
+                                          index,
+                                        ).withValues(alpha: 0.4),
                                         blurRadius: 10,
                                       ),
                                     ]
@@ -477,8 +482,10 @@ class _ReminderEditorState extends State<ReminderEditor> {
         children: [
           Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(width: 4),
-          const Icon(Icons.keyboard_arrow_down_rounded,
-              color: Color(0xFF4C8AA8)),
+          const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: Color(0xFF4C8AA8),
+          ),
         ],
       ),
       onTap: onTap,

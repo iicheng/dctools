@@ -51,9 +51,11 @@ class ReminderListPage extends StatelessWidget {
     final keyword = searchQuery.trim().toLowerCase();
     if (keyword.isNotEmpty) {
       list = list
-          .where((r) =>
-              r.title.toLowerCase().contains(keyword) ||
-              r.note.toLowerCase().contains(keyword))
+          .where(
+            (r) =>
+                r.title.toLowerCase().contains(keyword) ||
+                r.note.toLowerCase().contains(keyword),
+          )
           .toList();
     }
     list.sort((a, b) => a.expireAt.compareTo(b.expireAt));
@@ -125,67 +127,73 @@ class ReminderListPage extends StatelessWidget {
           ),
         Expanded(
           child: visible.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 96,
-                    height: 96,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: <Color>[
-                          Colors.white.withValues(alpha: 0.9),
-                          Colors.white.withValues(alpha: 0.5),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: const Color(0xFF6CB6D8).withValues(alpha: 0.15),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 96,
+                        height: 96,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            colors: <Color>[
+                              Colors.white.withValues(alpha: 0.9),
+                              Colors.white.withValues(alpha: 0.5),
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: const Color(
+                                0xFF6CB6D8,
+                              ).withValues(alpha: 0.15),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: Icon(emptyIcon, size: 46, color: const Color(0xFF9EC6D8)),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    '这里还没有记录',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Text(
-                      emptyHint,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade500,
+                        child: Icon(
+                          emptyIcon,
+                          size: 46,
+                          color: const Color(0xFF9EC6D8),
+                        ),
                       ),
-                      textAlign: TextAlign.center,
-                    ),
+                      const SizedBox(height: 18),
+                      Text(
+                        '这里还没有记录',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Text(
+                          emptyHint,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade500,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            )
+                )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
-                  children: _buildGroupWidgets(visible),
+                  children: _buildGroupWidgets(context, visible),
                 ),
         ),
       ],
     );
   }
 
-  List<Widget> _buildGroupWidgets(List<Reminder> list) {
+  List<Widget> _buildGroupWidgets(BuildContext context, List<Reminder> list) {
     final widgets = <Widget>[];
     for (final entry in _grouped(list).entries) {
       widgets.add(
@@ -195,10 +203,10 @@ class ReminderListPage extends StatelessWidget {
             children: [
               Text(
                 entry.key,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF2B5D78),
+                  color: context.ink,
                 ),
               ),
               const SizedBox(width: 6),
@@ -208,14 +216,14 @@ class ReminderListPage extends StatelessWidget {
         ),
       );
       for (var i = 0; i < entry.value.length; i++) {
-        widgets.add(_animatedCard(entry.value[i], i));
+        widgets.add(_animatedCard(context, entry.value[i], i));
       }
     }
     return widgets;
   }
 
   /// 卡片入场：轻微上浮 + 淡入，按序号错开，避免列表一次涌出。
-  Widget _animatedCard(Reminder reminder, int index) {
+  Widget _animatedCard(BuildContext context, Reminder reminder, int index) {
     final delayMs = (index % 8) * 35;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
@@ -253,7 +261,7 @@ class ReminderListPage extends StatelessWidget {
           }
           return false;
         },
-        child: _buildCard(reminder),
+        child: _buildCard(context, reminder),
       ),
     );
   }
@@ -283,7 +291,7 @@ class ReminderListPage extends StatelessWidget {
     );
   }
 
-  Widget _buildCard(Reminder reminder) {
+  Widget _buildCard(BuildContext context, Reminder reminder) {
     final color = CardPalette.accent(reminder.colorIndex);
     final days = reminder.daysLeft;
     final isExpired = reminder.isExpired;
@@ -293,9 +301,13 @@ class ReminderListPage extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       child: GlassCard(
-        tint: CardPalette.bg(reminder.colorIndex).withValues(alpha: 0.55),
-        borderColor: CardPalette.border(reminder.colorIndex)
-            .withValues(alpha: 0.65),
+        tint: CardPalette.bgFor(
+          reminder.colorIndex,
+          Theme.of(context).brightness,
+        ).withValues(alpha: 0.55),
+        borderColor: CardPalette.border(
+          reminder.colorIndex,
+        ).withValues(alpha: 0.65),
         padding: const EdgeInsets.all(14),
         onTap: () => onEdit(reminder),
         child: Row(
@@ -325,10 +337,10 @@ class ReminderListPage extends StatelessWidget {
                 children: [
                   Text(
                     reminder.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF244C60),
+                      color: context.ink,
                     ),
                   ),
                   if (reminder.note.isNotEmpty) ...[
@@ -364,8 +376,7 @@ class ReminderListPage extends StatelessWidget {
                         ),
                       GlassTag(
                         icon: Icons.notifications_none_rounded,
-                        text:
-                            '${reminder.leadLabel} · ${reminder.timeLabel}',
+                        text: '${reminder.leadLabel} · ${reminder.timeLabel}',
                         color: Colors.grey.shade700,
                       ),
                       if (reminder.snoozeUntil != null &&
@@ -398,8 +409,12 @@ class ReminderListPage extends StatelessWidget {
                 }
                 if (value == 'snoozeTomorrow') {
                   final now = DateTime.now();
-                  final tomorrow9 =
-                      DateTime(now.year, now.month, now.day + 1, 9);
+                  final tomorrow9 = DateTime(
+                    now.year,
+                    now.month,
+                    now.day + 1,
+                    9,
+                  );
                   onSnooze?.call(reminder, tomorrow9.difference(now));
                 }
                 if (value == 'expense') onRecordExpense?.call(reminder);
@@ -471,8 +486,8 @@ class ReminderListPage extends StatelessWidget {
   }
 
   String _dayLabel(int days) => switch (days) {
-        > 0 => '剩 $days 天',
-        0 => '今天到期',
-        _ => '已过期 ${-days} 天',
-      };
+    > 0 => '剩 $days 天',
+    0 => '今天到期',
+    _ => '已过期 ${-days} 天',
+  };
 }

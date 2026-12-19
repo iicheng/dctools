@@ -9,6 +9,7 @@ import '../models/ledger.dart';
 import '../models/reminder.dart';
 import 'ledger_store.dart';
 import 'reminder_store.dart';
+import 'settings_store.dart';
 
 /// 一份可序列化的本地备份内容。
 class BackupData {
@@ -72,12 +73,11 @@ class BackupService {
             .toList(),
         customCategories: categoriesRaw is List
             ? categoriesRaw
-                .whereType<Map<String, dynamic>>()
-                .map(LedgerCategory.fromJson)
-                .toList()
+                  .whereType<Map<String, dynamic>>()
+                  .map(LedgerCategory.fromJson)
+                  .toList()
             : const <LedgerCategory>[],
-        monthlyBudgetCents:
-            (decoded['monthlyBudgetCents'] as num?)?.toInt(),
+        monthlyBudgetCents: (decoded['monthlyBudgetCents'] as num?)?.toInt(),
       );
     } catch (_) {
       return null;
@@ -129,10 +129,7 @@ class BackupService {
 
   static Future<void> markExported() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(
-      _lastBackupKey,
-      DateTime.now().millisecondsSinceEpoch,
-    );
+    await prefs.setInt(_lastBackupKey, DateTime.now().millisecondsSinceEpoch);
   }
 
   static Future<DateTime?> lastBackupAt() async {
@@ -145,5 +142,18 @@ class BackupService {
   static Future<void> restore(BackupData data) async {
     await ReminderStore.save(data.reminders);
     await LedgerStore.save(data.ledgers);
+    // 旧备份没有分类/预算字段时保留现有设置，不清空。
+    if (data.customCategories.isNotEmpty || data.monthlyBudgetCents != null) {
+      final current = await SettingsStore.load();
+      await SettingsStore.save(
+        AppSettings(
+          monthlyBudgetCents:
+              data.monthlyBudgetCents ?? current.monthlyBudgetCents,
+          customCategories: data.customCategories.isNotEmpty
+              ? data.customCategories
+              : current.customCategories,
+        ),
+      );
+    }
   }
 }

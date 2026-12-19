@@ -2,6 +2,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 class LiquidNavItem {
   const LiquidNavItem({
     required this.icon,
@@ -14,9 +16,12 @@ class LiquidNavItem {
   final String label;
 }
 
-/// 仿 iOS Liquid Glass 的底部导航：毛玻璃背景 + 高光描边 + 弹性滑动的液态指示器。
+/// 仿 iOS 27 Liquid Glass 底部导航：胶囊浮动、半透明毛玻璃、
+/// 选中态玻璃高光指示器带折射描边。
 ///
-/// 交互：点按切换，或**按住导航条左右拖动**切换（指示器跟手，松手落定）。
+/// 交互：点按切换；或按住导航条左右拖动，指示器连续跟手并轻微拉伸，
+/// 松手按位置+速度吸附到最近 tab。手势只作用于导航条本身，
+/// 与页面 PageView 的左右滑动互不冲突。
 class LiquidBottomNav extends StatefulWidget {
   const LiquidBottomNav({
     super.key,
@@ -35,151 +40,214 @@ class LiquidBottomNav extends StatefulWidget {
 
 class _LiquidBottomNavState extends State<LiquidBottomNav> {
   static const double _height = 64;
-  static const double _pad = 8;
-  static const Color _activeColor = Color(0xFF3D8CA6);
+  static const double _pad = 6;
+  static const Color _activeColor = Color(0xFF2E7FA3);
 
-  /// 拖动过程中的预览索引，用于让指示器/图标跟手。
-  int _previewIndex = 0;
+  /// 指示器连续位置（以 tab 为单位，可为小数，拖动时跟手）。
+  double _position = 0;
   bool _dragging = false;
-  double _accumDx = 0;
+  double _dragVelocity = 0;
 
   @override
   void initState() {
     super.initState();
-    _previewIndex = widget.selectedIndex;
+    _position = widget.selectedIndex.toDouble();
   }
 
   @override
   void didUpdateWidget(LiquidBottomNav oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_dragging && _previewIndex != widget.selectedIndex) {
-      setState(() => _previewIndex = widget.selectedIndex);
-    }
+    if (!_dragging) _position = widget.selectedIndex.toDouble();
   }
 
-  int _indexFromDx(double dx, double itemWidth) {
-    if (itemWidth <= 0) return widget.selectedIndex;
-    final delta = (dx / itemWidth).round();
-    final target = widget.selectedIndex + delta;
-    return target.clamp(0, widget.items.length - 1);
+  void _onDragStart(DragStartDetails details, double itemWidth) {
+    setState(() {
+      _dragging = true;
+      _dragVelocity = 0;
+    });
+  }
+
+  void _onDragUpdate(DragUpdateDetails details, double itemWidth) {
+    if (itemWidth <= 0) return;
+    setState(() {
+      _dragVelocity = details.primaryDelta ?? 0;
+      _position = (_position + (details.primaryDelta ?? 0) / itemWidth).clamp(
+        0.0,
+        (widget.items.length - 1).toDouble(),
+      );
+    });
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    // 按位置吸附最近 tab，快速甩动时顺势多走一格。
+    var target = _position.round();
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity > 600 && target < widget.items.length - 1) target++;
+    if (velocity < -600 && target > 0) target--;
+    target = target.clamp(0, widget.items.length - 1);
+    setState(() {
+      _dragging = false;
+      _position = target.toDouble();
+    });
+    if (target != widget.selectedIndex) widget.onTap(target);
   }
 
   @override
   Widget build(BuildContext context) {
+    final dark = context.isDark;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final itemWidth =
               (constraints.maxWidth - _pad * 2) / widget.items.length;
-          final indicatorLeft = _pad + _previewIndex * itemWidth;
+          final indicatorLeft = _pad + _position * itemWidth;
+          // 拖动越快指示器拉伸越明显，模拟液态形变。
+          final stretch = _dragging
+              ? (_dragVelocity.abs() / 40).clamp(0.0, 10.0)
+              : 0.0;
+          final previewIndex = _position.round().clamp(
+            0,
+            widget.items.length - 1,
+          );
 
           return GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (_) {
-              _dragging = true;
-              _accumDx = 0;
-              setState(() => _previewIndex = widget.selectedIndex);
-            },
-            onHorizontalDragUpdate: (details) {
-              _accumDx += details.delta.dx;
-              final target = _indexFromDx(_accumDx, itemWidth);
-              if (target != _previewIndex) {
-                setState(() => _previewIndex = target);
-              }
-            },
-            onHorizontalDragEnd: (_) {
+            onHorizontalDragStart: (d) => _onDragStart(d, itemWidth),
+            onHorizontalDragUpdate: (d) => _onDragUpdate(d, itemWidth),
+            onHorizontalDragEnd: _onDragEnd,
+            onHorizontalDragCancel: () => setState(() {
               _dragging = false;
-              final target = _previewIndex;
-              if (target != widget.selectedIndex) widget.onTap(target);
-            },
-            onHorizontalDragCancel: () {
-              _dragging = false;
-              setState(() => _previewIndex = widget.selectedIndex);
-            },
+              _position = widget.selectedIndex.toDouble();
+            }),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(32),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
+                    color: Colors.black.withValues(alpha: dark ? 0.35 : 0.14),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
                   ),
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(32),
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                   child: Container(
                     height: _height,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.42),
-                      borderRadius: BorderRadius.circular(28),
+                      // 半透明玻璃底 + 高光描边
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          context.glassSurface(0.55),
+                          context.glassSurface(0.32),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(32),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.65),
-                        width: 1.4,
+                        color: context.glassSurface(0.75),
+                        width: 1.2,
                       ),
                     ),
                     child: Stack(
                       children: [
-                        // 顶部高光渐变，模拟玻璃折射
-                        Positioned.fill(
+                        // 顶部折射高光带
+                        Positioned(
+                          top: 1,
+                          left: 24,
+                          right: 24,
+                          height: 18,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
                               gradient: LinearGradient(
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: [
-                                  Colors.white.withValues(alpha: 0.35),
-                                  Colors.transparent,
-                                  Colors.white.withValues(alpha: 0.05),
+                                  Colors.white.withValues(
+                                    alpha: dark ? 0.18 : 0.45,
+                                  ),
+                                  Colors.white.withValues(alpha: 0),
                                 ],
                               ),
-                              borderRadius: BorderRadius.circular(28),
                             ),
                           ),
                         ),
-                        // 液态指示器：拖动时立即跟手，松手回弹
+                        // 液态玻璃指示器：跟手、拉伸、松手弹性吸附
                         AnimatedPositioned(
                           duration: _dragging
                               ? Duration.zero
-                              : const Duration(milliseconds: 450),
+                              : const Duration(milliseconds: 420),
                           curve: _dragging ? Curves.linear : Curves.elasticOut,
-                          left: indicatorLeft + 3,
-                          top: 6,
-                          width: itemWidth - 6,
-                          height: _height - 12,
-                          child: Container(
+                          left: indicatorLeft + 3 - stretch / 2,
+                          top: 5,
+                          width: itemWidth - 6 + stretch,
+                          height: _height - 10,
+                          child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.62),
-                              borderRadius: BorderRadius.circular(22),
+                              borderRadius: BorderRadius.circular(26),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Colors.white.withValues(
+                                    alpha: dark ? 0.28 : 0.78,
+                                  ),
+                                  Colors.white.withValues(
+                                    alpha: dark ? 0.12 : 0.45,
+                                  ),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: dark ? 0.35 : 0.9,
+                                ),
+                                width: 1,
+                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  blurRadius: 16,
+                                  color: Colors.white.withValues(
+                                    alpha: dark ? 0.15 : 0.55,
+                                  ),
+                                  blurRadius: 18,
                                   spreadRadius: 1,
                                 ),
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
+                                  color: Colors.black.withValues(alpha: 0.10),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 5),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        // 图标行
                         Positioned.fill(
                           child: Row(
-                            children: List.generate(widget.items.length, (index) {
+                            children: List.generate(widget.items.length, (
+                              index,
+                            ) {
                               final item = widget.items[index];
-                              final selected = index == _previewIndex;
+                              final selected = index == previewIndex;
+                              final color = selected
+                                  ? (dark
+                                        ? const Color(0xFF9FD4EE)
+                                        : _activeColor)
+                                  : (dark
+                                        ? const Color(0xFF9FB2C0)
+                                        : Colors.grey.shade600);
                               return Expanded(
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
-                                  onTap: () => widget.onTap(index),
+                                  onTap: () {
+                                    setState(
+                                      () => _position = index.toDouble(),
+                                    );
+                                    widget.onTap(index);
+                                  },
                                   child: AnimatedScale(
                                     scale: selected ? 1.08 : 1.0,
                                     duration: const Duration(milliseconds: 260),
@@ -193,18 +261,14 @@ class _LiquidBottomNavState extends State<LiquidBottomNav> {
                                               ? item.selectedIcon
                                               : item.icon,
                                           size: 22,
-                                          color: selected
-                                              ? _activeColor
-                                              : Colors.grey.shade600,
+                                          color: color,
                                         ),
                                         const SizedBox(height: 3),
                                         Text(
                                           item.label,
                                           style: TextStyle(
                                             fontSize: 10,
-                                            color: selected
-                                                ? _activeColor
-                                                : Colors.grey.shade600,
+                                            color: color,
                                             fontWeight: selected
                                                 ? FontWeight.w600
                                                 : FontWeight.w400,

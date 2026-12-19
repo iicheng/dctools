@@ -2,6 +2,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// 全局液态玻璃视觉：柔和渐变背景 + 彩色光斑。
 class GlassBackground extends StatelessWidget {
   const GlassBackground({super.key, required this.child});
@@ -10,19 +12,26 @@ class GlassBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = context.isDark;
     return Stack(
       children: [
         Positioned.fill(
           child: DecoratedBox(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: <Color>[
-                  Color(0xFFEAF3FF),
-                  Color(0xFFFDF3F7),
-                  Color(0xFFFFF6E6),
-                ],
+                colors: dark
+                    ? const <Color>[
+                        Color(0xFF0E1B26),
+                        Color(0xFF1B1420),
+                        Color(0xFF201A10),
+                      ]
+                    : const <Color>[
+                        Color(0xFFEAF3FF),
+                        Color(0xFFFDF3F7),
+                        Color(0xFFFFF6E6),
+                      ],
               ),
             ),
           ),
@@ -30,26 +39,17 @@ class GlassBackground extends StatelessWidget {
         const Positioned(
           top: -120,
           left: -90,
-          child: _Glow(
-            size: 300,
-            color: Color(0x55A9D8FF),
-          ),
+          child: _Glow(size: 300, color: Color(0x55A9D8FF)),
         ),
         const Positioned(
           top: 220,
           right: -110,
-          child: _Glow(
-            size: 340,
-            color: Color(0x55FFC7DE),
-          ),
+          child: _Glow(size: 340, color: Color(0x55FFC7DE)),
         ),
         const Positioned(
           bottom: -140,
           left: 40,
-          child: _Glow(
-            size: 320,
-            color: Color(0x55FFE0A8),
-          ),
+          child: _Glow(size: 320, color: Color(0x55FFE0A8)),
         ),
         Positioned.fill(child: child),
       ],
@@ -125,8 +125,8 @@ class GlassCard extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: <Color>[
-                        Colors.white.withValues(alpha: 0.5),
-                        Colors.white.withValues(alpha: 0.16),
+                        context.glassSurface(0.5),
+                        context.glassSurface(0.16),
                       ],
                     ),
                   ),
@@ -137,7 +137,7 @@ class GlassCard extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(radius),
                   side: BorderSide(
-                    color: borderColor ?? Colors.white.withValues(alpha: 0.8),
+                    color: borderColor ?? context.glassSurface(0.8),
                     width: 1.2,
                   ),
                 ),
@@ -181,11 +181,11 @@ class GlassButton extends StatelessWidget {
       mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (icon != null) ...[
-          Icon(icon, size: 18),
-          const SizedBox(width: 8),
-        ],
-        Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+        if (icon != null) ...[Icon(icon, size: 18), const SizedBox(width: 8)],
+        Text(
+          label,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
       ],
     );
 
@@ -194,22 +194,19 @@ class GlassButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         gradient: primary
             ? (danger
-                ? const LinearGradient(colors: <Color>[
-                    Color(0xFFFF9A9E),
-                    Color(0xFFF26D7D),
-                  ])
-                : const LinearGradient(colors: <Color>[
-                    Color(0xFF7FC8E8),
-                    Color(0xFF5A9FD4),
-                  ]))
+                  ? const LinearGradient(
+                      colors: <Color>[Color(0xFFFF9A9E), Color(0xFFF26D7D)],
+                    )
+                  : const LinearGradient(
+                      colors: <Color>[Color(0xFF7FC8E8), Color(0xFF5A9FD4)],
+                    ))
             : null,
-        color: primary
-            ? null
-            : Colors.white.withValues(alpha: enabled ? 0.6 : 0.3),
+        color: primary ? null : context.glassSurface(enabled ? 0.6 : 0.3),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: (danger ? Colors.red : Colors.blue)
-                .withValues(alpha: primary && enabled ? 0.28 : 0.06),
+            color: (danger ? Colors.red : Colors.blue).withValues(
+              alpha: primary && enabled ? 0.28 : 0.06,
+            ),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),
@@ -226,13 +223,13 @@ class GlassButton extends StatelessWidget {
               style: TextStyle(
                 color: primary
                     ? Colors.white
-                    : (enabled ? const Color(0xFF2B5D78) : Colors.grey),
+                    : (enabled ? context.ink : Colors.grey),
               ),
               child: IconTheme(
                 data: IconThemeData(
                   color: primary
                       ? Colors.white
-                      : (enabled ? const Color(0xFF2B5D78) : Colors.grey),
+                      : (enabled ? context.ink : Colors.grey),
                   size: 18,
                 ),
                 child: content,
@@ -256,13 +253,15 @@ class GlassTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? const Color(0xFF3D6E85);
+    final c =
+        color ??
+        (context.isDark ? const Color(0xFFB9D4E4) : const Color(0xFF3D6E85));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.6),
+        color: context.glassSurface(0.6),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.85)),
+        border: Border.all(color: context.glassSurface(0.85)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -273,7 +272,11 @@ class GlassTag extends StatelessWidget {
           ],
           Text(
             text,
-            style: TextStyle(fontSize: 11, color: c, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: 11,
+              color: c,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -283,21 +286,30 @@ class GlassTag extends StatelessWidget {
 
 /// 玻璃态输入框样式。
 InputDecoration glassInputDecoration(String hint, {IconData? icon}) {
+  final dark =
+      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+      Brightness.dark;
+  final surface = dark
+      ? Colors.white.withValues(alpha: 0.12)
+      : Colors.white.withValues(alpha: 0.55);
+  final border = dark
+      ? Colors.white.withValues(alpha: 0.25)
+      : Colors.white.withValues(alpha: 0.9);
   return InputDecoration(
     hintText: hint,
     filled: true,
-    fillColor: Colors.white.withValues(alpha: 0.55),
-    prefixIcon:
-        icon == null ? null : Icon(icon, size: 20, color: const Color(0xFF6B93A8)),
-    contentPadding:
-        const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    fillColor: surface,
+    prefixIcon: icon == null
+        ? null
+        : Icon(icon, size: 20, color: const Color(0xFF6B93A8)),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.9)),
+      borderSide: BorderSide(color: border),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.85)),
+      borderSide: BorderSide(color: border),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
