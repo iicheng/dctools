@@ -71,6 +71,7 @@ class Reminder {
     this.leadMinutes = const <int>[0],
     this.lastNotifiedAt,
     this.snoozeUntil,
+    this.iconImageBase64,
     this.done = false,
   });
 
@@ -89,6 +90,13 @@ class Reminder {
 
   /// 稍后提醒时间点；到点额外提醒一次，不改变到期时间。
   final DateTime? snoozeUntil;
+
+  /// 自定义图标图片（压缩后缩略图的 base64），为空时显示 [emoji]。
+  ///
+  /// 存 base64 而非文件路径：随记录一起进 shared_preferences 和备份 JSON，
+  /// 覆盖安装、换机恢复都不会丢图；编辑页选图时已压到 256px 以内，
+  /// 单张通常几十 KB，不会把本地存储撑爆。
+  final String? iconImageBase64;
   final bool done;
   final DateTime createdAt;
 
@@ -106,6 +114,7 @@ class Reminder {
     'leadMinutes': leadMinutes,
     'lastNotifiedAt': lastNotifiedAt?.millisecondsSinceEpoch,
     'snoozeUntil': snoozeUntil?.millisecondsSinceEpoch,
+    if (iconImageBase64 != null) 'iconImageBase64': iconImageBase64,
     'done': done,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
@@ -145,6 +154,9 @@ class Reminder {
           : DateTime.fromMillisecondsSinceEpoch(
               (json['snoozeUntil'] as num).toInt(),
             ),
+      iconImageBase64: (json['iconImageBase64'] as String?)?.isNotEmpty == true
+          ? json['iconImageBase64'] as String
+          : null,
       done: json['done'] as bool? ?? false,
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         (json['createdAt'] as num?)?.toInt() ??
@@ -169,6 +181,8 @@ class Reminder {
     bool? clearLastNotified,
     DateTime? snoozeUntil,
     bool? clearSnooze,
+    String? iconImageBase64,
+    bool? clearIconImage,
     bool? done,
     DateTime? createdAt,
   }) => Reminder(
@@ -187,6 +201,9 @@ class Reminder {
         ? null
         : lastNotifiedAt ?? this.lastNotifiedAt,
     snoozeUntil: clearSnooze == true ? null : snoozeUntil ?? this.snoozeUntil,
+    iconImageBase64: clearIconImage == true
+        ? null
+        : iconImageBase64 ?? this.iconImageBase64,
     done: done ?? this.done,
     createdAt: createdAt ?? this.createdAt,
   );

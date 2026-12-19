@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/reminder.dart';
 import '../theme.dart';
 import '../widgets/glass.dart';
+import '../widgets/reminder_icon.dart';
 import '../widgets/wheel_picker.dart';
 
 /// 新增 / 编辑一条券或事项的到期提醒。
@@ -25,6 +29,8 @@ class _ReminderEditorState extends State<ReminderEditor> {
   late int _hour;
   late int _minute;
   late String _emoji;
+  String? _iconImageBase64;
+  bool _pickingImage = false;
   late int _colorIndex;
   late List<int> _leadMinutes;
 
@@ -36,6 +42,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
     _noteController = TextEditingController(text: existing?.note ?? '');
     _category = existing?.category ?? ReminderCategory.coupon;
     _emoji = existing?.emoji ?? _category.defaultEmoji;
+    _iconImageBase64 = existing?.iconImageBase64;
     _colorIndex = existing?.colorIndex ?? 0;
     _repeatMode = existing?.repeatMode ?? ReminderRepeat.once;
     _hour = existing?.remindHour ?? 9;
@@ -95,8 +102,47 @@ class _ReminderEditorState extends State<ReminderEditor> {
   void _setCategory(ReminderCategory category) {
     setState(() {
       _category = category;
-      _emoji = category.defaultEmoji;
+      // 只在当前是某个分类的默认 emoji 时才跟随切换，
+      // 用户自己选的 emoji / 上传的图片不被覆盖。
+      final defaults = ReminderCategory.values.map((e) => e.defaultEmoji);
+      if (_iconImageBase64 == null && defaults.contains(_emoji)) {
+        _emoji = category.defaultEmoji;
+      }
     });
+  }
+
+  /// 从相册选一张图做图标：压到 256px 缩略图后存 base64，
+  /// 随记录进本地存储与备份，覆盖安装/换机恢复都不丢。
+  Future<void> _pickIconImage() async {
+    if (_pickingImage) return;
+    setState(() => _pickingImage = true);
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 256,
+        maxHeight: 256,
+        imageQuality: 72,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      // 兜底：异常大的图不存，避免撑爆 shared_preferences。
+      if (bytes.length > 512 * 1024) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('这张图片太大了，换一张小一点的试试')));
+        return;
+      }
+      setState(() => _iconImageBase64 = base64Encode(bytes));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('选图失败，请重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _pickingImage = false);
+    }
   }
 
   Future<void> _pickExpireDate() async {
@@ -178,6 +224,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
       note: _noteController.text.trim(),
       category: _category,
       emoji: _emoji,
+      iconImageBase64: _iconImageBase64,
       colorIndex: _colorIndex,
       expireAt: _expireAt,
       repeatMode: _repeatMode,
@@ -186,6 +233,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
       leadMinutes: List<int>.from(_leadMinutes),
       createdAt: existing?.createdAt ?? DateTime.now(),
       lastNotifiedAt: null,
+      snoozeUntil: existing?.snoozeUntil,
       done: existing?.done ?? false,
     );
     await _rememberChoices();
@@ -277,38 +325,127 @@ class _ReminderEditorState extends State<ReminderEditor> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _sectionTitle('选个图标', icon: Icons.emoji_emotions_outlined),
+                    Row(
+                      children: [
+                        ReminderIcon(
+                          reminder: Reminder(
+                            id: 'preview',
+                            title: '',
+                            note: '',
+                            category: _category,
+                            emoji: _emoji,
+                            iconImageBase64: _iconImageBase64,
+                            colorIndex: _colorIndex,
+                            expireAt: _expireAt,
+                            repeatMode: _repeatMode,
+                            remindHour: _hour,
+                            remindMinute: _minute,
+                            createdAt: DateTime.now(),
+                          ),
+                          size: 52,
+                          emojiSize: 26,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            _iconImageBase64 == null
+                                ? '可以用 emoji，也可以上传一张图片做图标'
+                                : '已使用上传的图片做图标',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: context.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: CardPalette.emojis.map((emoji) {
-                        final selected = emoji == _emoji;
-                        return GestureDetector(
-                          onTap: () => setState(() => _emoji = emoji),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? const Color(0xFFDCEFF8)
-                                  : Colors.white.withValues(alpha: 0.55),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: selected
-                                    ? const Color(0xFF5AA6C8)
-                                    : Colors.white.withValues(alpha: 0.9),
-                                width: selected ? 2 : 1,
+                      children: [
+                        Semantics(
+                          button: true,
+                          label: '上传图片做图标',
+                          child: GestureDetector(
+                            onTap: _pickIconImage,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: _iconImageBase64 != null
+                                    ? const Color(0xFFDCEFF8)
+                                    : Colors.white.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: _iconImageBase64 != null
+                                      ? const Color(0xFF5AA6C8)
+                                      : Colors.white.withValues(alpha: 0.9),
+                                  width: _iconImageBase64 != null ? 2 : 1,
+                                ),
                               ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              emoji,
-                              style: const TextStyle(fontSize: 22),
+                              alignment: Alignment.center,
+                              child: _pickingImage
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                      size: 22,
+                                      color: Color(0xFF4C8AA8),
+                                    ),
                             ),
                           ),
-                        );
-                      }).toList(),
+                        ),
+                        ...CardPalette.emojis.map((emoji) {
+                          final selected =
+                              _iconImageBase64 == null && emoji == _emoji;
+                          return GestureDetector(
+                            onTap: () => setState(() {
+                              _emoji = emoji;
+                              _iconImageBase64 = null;
+                            }),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? const Color(0xFFDCEFF8)
+                                    : Colors.white.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: selected
+                                      ? const Color(0xFF5AA6C8)
+                                      : Colors.white.withValues(alpha: 0.9),
+                                  width: selected ? 2 : 1,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                emoji,
+                                style: const TextStyle(fontSize: 22),
+                              ),
+                            ),
+                          );
+                        }),
+                      ],
                     ),
+                    if (_iconImageBase64 != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _iconImageBase64 = null),
+                          icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                          label: const Text('移除图片，恢复 emoji'),
+                        ),
+                      ),
                     const SizedBox(height: 18),
                     _sectionTitle('分类', icon: Icons.category_outlined),
                     Wrap(

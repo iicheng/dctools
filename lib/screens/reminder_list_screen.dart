@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/reminder.dart';
 import '../theme.dart';
 import '../widgets/glass.dart';
+import '../widgets/reminder_icon.dart';
 
 const List<String> kTimeFilterLabels = <String>['全部', '7 天内到期', '已过期'];
 
@@ -313,23 +314,7 @@ class ReminderListPage extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.8),
-                shape: BoxShape.circle,
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              alignment: Alignment.center,
-              child: Text(reminder.emoji, style: const TextStyle(fontSize: 23)),
-            ),
+            ReminderIcon(reminder: reminder),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

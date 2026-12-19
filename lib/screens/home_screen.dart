@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/glass.dart';
 import '../widgets/liquid_bottom_nav.dart';
+import '../widgets/reminder_icon.dart';
 import 'ledger_screen.dart';
 import 'profile_screen.dart';
 import 'reminder_editor.dart';
@@ -491,7 +492,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         title: Row(
           children: [
-            Text(reminder.emoji, style: const TextStyle(fontSize: 26)),
+            ReminderIcon(reminder: reminder, size: 40, emojiSize: 20),
             const SizedBox(width: 10),
             const Expanded(
               child: Text(
