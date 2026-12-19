@@ -31,10 +31,10 @@ class StatsScreen extends StatelessWidget {
         .toList();
     final monthExpense = monthRecords
         .where((r) => r.type == LedgerType.expense)
-        .fold(0.0, (sum, r) => sum + r.amount);
+        .fold(0, (sum, r) => sum + r.amountCents);
     final monthIncome = monthRecords
         .where((r) => r.type == LedgerType.income)
-        .fold(0.0, (sum, r) => sum + r.amount);
+        .fold(0, (sum, r) => sum + r.amountCents);
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -140,7 +140,7 @@ class StatsScreen extends StatelessWidget {
                                     style: const TextStyle(fontSize: 13),
                                   ),
                                   Text(
-                                    '¥${entry.value.toStringAsFixed(2)}  ${(ratio * 100).toStringAsFixed(0)}%',
+                                    '${formatCents(entry.value)}  ${(ratio * 100).toStringAsFixed(0)}%',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey.shade600,
@@ -182,8 +182,8 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
-  Map<String, double> get _expenseBreakdown {
-    final result = <String, double>{};
+  Map<String, int> get _expenseBreakdown {
+    final result = <String, int>{};
     final now = DateTime.now();
     for (final record in records) {
       if (record.type != LedgerType.expense) continue;
@@ -192,11 +192,11 @@ class StatsScreen extends StatelessWidget {
         continue;
       }
       result[record.categoryKey] =
-          (result[record.categoryKey] ?? 0) + record.amount;
+          (result[record.categoryKey] ?? 0) + record.amountCents;
     }
     final sorted = result.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    return Map<String, double>.fromEntries(sorted);
+    return Map<String, int>.fromEntries(sorted);
   }
 
   Widget _statCell(String label, String value, Color color) => Expanded(
@@ -215,7 +215,7 @@ class StatsScreen extends StatelessWidget {
         ),
       );
 
-  Widget _moneyCell(String label, double value, Color color) => Container(
+  Widget _moneyCell(String label, int cents, Color color) => Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.5),
@@ -227,7 +227,7 @@ class StatsScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
             const SizedBox(height: 6),
             Text(
-              '¥${value.toStringAsFixed(2)}',
+              formatCents(cents),
               style: TextStyle(
                   fontSize: 17, fontWeight: FontWeight.w700, color: color),
             ),

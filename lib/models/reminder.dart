@@ -70,6 +70,7 @@ class Reminder {
     required this.createdAt,
     this.leadMinutes = const <int>[0],
     this.lastNotifiedAt,
+    this.snoozeUntil,
     this.done = false,
   });
 
@@ -85,6 +86,9 @@ class Reminder {
   final int remindMinute;
   final List<int> leadMinutes;
   final DateTime? lastNotifiedAt;
+
+  /// 稍后提醒时间点；到点额外提醒一次，不改变到期时间。
+  final DateTime? snoozeUntil;
   final bool done;
   final DateTime createdAt;
 
@@ -101,6 +105,7 @@ class Reminder {
         'remindMinute': remindMinute,
         'leadMinutes': leadMinutes,
         'lastNotifiedAt': lastNotifiedAt?.millisecondsSinceEpoch,
+        'snoozeUntil': snoozeUntil?.millisecondsSinceEpoch,
         'done': done,
         'createdAt': createdAt.millisecondsSinceEpoch,
       };
@@ -135,6 +140,11 @@ class Reminder {
           : DateTime.fromMillisecondsSinceEpoch(
               (json['lastNotifiedAt'] as num).toInt(),
             ),
+      snoozeUntil: json['snoozeUntil'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(
+              (json['snoozeUntil'] as num).toInt(),
+            ),
       done: json['done'] as bool? ?? false,
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         (json['createdAt'] as num?)?.toInt() ??
@@ -157,6 +167,8 @@ class Reminder {
     List<int>? leadMinutes,
     DateTime? lastNotifiedAt,
     bool? clearLastNotified,
+    DateTime? snoozeUntil,
+    bool? clearSnooze,
     bool? done,
     DateTime? createdAt,
   }) =>
@@ -174,6 +186,8 @@ class Reminder {
         leadMinutes: leadMinutes ?? this.leadMinutes,
         lastNotifiedAt:
             clearLastNotified == true ? null : lastNotifiedAt ?? this.lastNotifiedAt,
+        snoozeUntil:
+            clearSnooze == true ? null : snoozeUntil ?? this.snoozeUntil,
         done: done ?? this.done,
         createdAt: createdAt ?? this.createdAt,
       );
@@ -237,6 +251,10 @@ class Reminder {
     if (done) return <DateTime>[];
 
     final points = <DateTime>[];
+    final snooze = snoozeUntil;
+    if (snooze != null && !snooze.isBefore(from) && !snooze.isAfter(until)) {
+      points.add(snooze);
+    }
     for (final t in leadTimes()) {
       if (!t.isBefore(from) && !t.isAfter(until)) points.add(t);
     }
@@ -293,7 +311,10 @@ class Reminder {
     if (done) return <DateTime>[];
     final now = DateTime.now();
     final endDay = DateTime(expireAt.year, expireAt.month, expireAt.day);
-    final points = _timesBetween(now, endDay.add(const Duration(days: 1)));
+    var until = endDay.add(const Duration(days: 1));
+    final snooze = snoozeUntil;
+    if (snooze != null && snooze.isAfter(until)) until = snooze;
+    final points = _timesBetween(now, until);
     return points.length > maxPoints ? points.sublist(0, maxPoints) : points;
   }
 }

@@ -93,7 +93,7 @@ class LedgerRecord {
   const LedgerRecord({
     required this.id,
     required this.title,
-    required this.amount,
+    required this.amountCents,
     required this.type,
     required this.categoryKey,
     required this.createdAt,
@@ -102,7 +102,11 @@ class LedgerRecord {
 
   final String id;
   final String title;
-  final double amount;
+  /// 金额以「分」为单位的整数存储，避免浮点误差。
+  final int amountCents;
+
+  /// 元为单位的金额（仅供显示/兼容旧代码）。
+  double get amount => amountCents / 100;
   final LedgerType type;
   final String categoryKey;
   final DateTime createdAt;
@@ -114,6 +118,8 @@ class LedgerRecord {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'title': title,
+        'amountCents': amountCents,
+        // 保留元字段，旧版本 App 也能读新备份。
         'amount': amount,
         'type': type.name,
         'categoryKey': categoryKey,
@@ -124,7 +130,9 @@ class LedgerRecord {
   factory LedgerRecord.fromJson(Map<String, dynamic> json) => LedgerRecord(
         id: json['id'] as String? ?? '',
         title: json['title'] as String? ?? '',
-        amount: (json['amount'] as num?)?.toDouble() ?? 0,
+        // 新格式优先 amountCents；旧数据只有 amount（元），迁移为分。
+        amountCents: (json['amountCents'] as num?)?.toInt() ??
+            (((json['amount'] as num?)?.toDouble() ?? 0) * 100).round(),
         type: LedgerType.values.firstWhere(
           (e) => e.name == json['type'],
           orElse: () => LedgerType.expense,
@@ -140,7 +148,7 @@ class LedgerRecord {
   LedgerRecord copyWith({
     String? id,
     String? title,
-    double? amount,
+    int? amountCents,
     LedgerType? type,
     String? categoryKey,
     DateTime? createdAt,
@@ -149,10 +157,24 @@ class LedgerRecord {
       LedgerRecord(
         id: id ?? this.id,
         title: title ?? this.title,
-        amount: amount ?? this.amount,
+        amountCents: amountCents ?? this.amountCents,
         type: type ?? this.type,
         categoryKey: categoryKey ?? this.categoryKey,
         createdAt: createdAt ?? this.createdAt,
         note: note ?? this.note,
       );
+}
+
+/// 把分格式化为 ¥x.xx。
+String formatCents(int cents) =>
+    '¥${(cents / 100).toStringAsFixed(2)}';
+
+/// 把用户输入的金额文本解析为分；无效返回 null。不走 double，避免误差。
+int? parseAmountToCents(String raw) {
+  final text = raw.trim();
+  final match = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$').firstMatch(text);
+  if (match == null) return null;
+  final yuan = int.parse(match.group(1)!);
+  final fen = (match.group(2) ?? '').padRight(2, '0');
+  return yuan * 100 + int.parse(fen);
 }

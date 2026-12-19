@@ -16,6 +16,9 @@ class ReminderListPage extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onToggleDone,
+    this.onDuplicate,
+    this.onSnooze,
+    this.onRecordExpense,
     this.showCategoryTag = false,
     this.emptyIcon = Icons.card_giftcard_outlined,
     this.emptyHint = '点右上角 + 记下券或事项，设好到期时间和提醒频率',
@@ -29,6 +32,9 @@ class ReminderListPage extends StatelessWidget {
   final Future<void> Function(Reminder?) onEdit;
   final Future<void> Function(Reminder) onDelete;
   final Future<void> Function(Reminder) onToggleDone;
+  final Future<void> Function(Reminder)? onDuplicate;
+  final Future<void> Function(Reminder, Duration)? onSnooze;
+  final Future<void> Function(Reminder)? onRecordExpense;
   final bool showCategoryTag;
   final IconData emptyIcon;
   final String emptyHint;
@@ -224,7 +230,56 @@ class ReminderListPage extends StatelessWidget {
           ),
         );
       },
-      child: _buildCard(reminder),
+      child: Dismissible(
+        key: ValueKey<String>('reminder-${reminder.id}'),
+        // 右滑完成、左滑删除；不真正 dismiss，由主页处理并提供撤销。
+        background: _swipeBackground(
+          Alignment.centerLeft,
+          Colors.green.shade500,
+          Icons.check_circle_outline,
+          '完成',
+        ),
+        secondaryBackground: _swipeBackground(
+          Alignment.centerRight,
+          Colors.red.shade400,
+          Icons.delete_outline,
+          '删除',
+        ),
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            await onToggleDone(reminder);
+          } else {
+            await onDelete(reminder);
+          }
+          return false;
+        },
+        child: _buildCard(reminder),
+      ),
+    );
+  }
+
+  Widget _swipeBackground(
+    Alignment alignment,
+    Color color,
+    IconData icon,
+    String label,
+  ) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      alignment: alignment,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(color: Colors.white)),
+        ],
+      ),
     );
   }
 
@@ -313,6 +368,15 @@ class ReminderListPage extends StatelessWidget {
                             '${reminder.leadLabel} · ${reminder.timeLabel}',
                         color: Colors.grey.shade700,
                       ),
+                      if (reminder.snoozeUntil != null &&
+                          reminder.snoozeUntil!.isAfter(DateTime.now()))
+                        GlassTag(
+                          icon: Icons.snooze_rounded,
+                          text:
+                              '稍后 ${reminder.snoozeUntil!.month}月${reminder.snoozeUntil!.day}日 '
+                              '${reminder.snoozeUntil!.hour.toString().padLeft(2, '0')}:${reminder.snoozeUntil!.minute.toString().padLeft(2, '0')}',
+                          color: Colors.indigo.shade400,
+                        ),
                       if (showCategoryTag)
                         GlassTag(
                           icon: Icons.label_outline_rounded,
@@ -328,6 +392,17 @@ class ReminderListPage extends StatelessWidget {
               onSelected: (value) {
                 if (value == 'edit') onEdit(reminder);
                 if (value == 'done') onToggleDone(reminder);
+                if (value == 'duplicate') onDuplicate?.call(reminder);
+                if (value == 'snooze1h') {
+                  onSnooze?.call(reminder, const Duration(hours: 1));
+                }
+                if (value == 'snoozeTomorrow') {
+                  final now = DateTime.now();
+                  final tomorrow9 =
+                      DateTime(now.year, now.month, now.day + 1, 9);
+                  onSnooze?.call(reminder, tomorrow9.difference(now));
+                }
+                if (value == 'expense') onRecordExpense?.call(reminder);
                 if (value == 'delete') onDelete(reminder);
               },
               itemBuilder: (context) => [
@@ -344,6 +419,38 @@ class ReminderListPage extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.check_circle_outline),
                     title: const Text('标记完成'),
+                    dense: true,
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'duplicate',
+                  child: ListTile(
+                    leading: Icon(Icons.copy_outlined),
+                    title: Text('复制一条'),
+                    dense: true,
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'snooze1h',
+                  child: ListTile(
+                    leading: Icon(Icons.snooze_rounded),
+                    title: Text('1 小时后再提醒'),
+                    dense: true,
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'snoozeTomorrow',
+                  child: ListTile(
+                    leading: Icon(Icons.wb_sunny_outlined),
+                    title: Text('明天 9 点再提醒'),
+                    dense: true,
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'expense',
+                  child: ListTile(
+                    leading: Icon(Icons.receipt_long_outlined),
+                    title: Text('记一笔支出'),
                     dense: true,
                   ),
                 ),

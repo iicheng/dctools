@@ -165,19 +165,106 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _delete(Reminder reminder) async {
+    final index = _items.indexWhere((e) => e.id == reminder.id);
     setState(() => _items.removeWhere((e) => e.id == reminder.id));
     await _persistReminders();
     await NotificationService.instance.rescheduleAll(_items);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('已删除「${reminder.title}」'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () async {
+            setState(() {
+              final at = index < 0 || index > _items.length
+                  ? _items.length
+                  : index;
+              _items.insert(at, reminder);
+            });
+            await _persistReminders();
+            await NotificationService.instance.rescheduleAll(_items);
+          },
+        ),
+      ),
+    );
   }
 
-  Future<void> _toggleDone(Reminder reminder) async {
-    final updated = reminder.copyWith(done: !reminder.done, clearLastNotified: true);
+  Future<void> _duplicate(Reminder reminder) async {
+    final copy = reminder.copyWith(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      title: '${reminder.title}（副本）',
+      done: false,
+      clearLastNotified: true,
+      clearSnooze: true,
+      createdAt: DateTime.now(),
+    );
+    setState(() {
+      _items.add(copy);
+      _items.sort((a, b) => a.expireAt.compareTo(b.expireAt));
+    });
+    await _persistReminders();
+    await NotificationService.instance.rescheduleAll(_items);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已复制一条，点开可改日期')),
+      );
+    }
+  }
+
+  Future<void> _snooze(Reminder reminder, Duration delay) async {
+    final until = DateTime.now().add(delay);
+    final updated = reminder.copyWith(snoozeUntil: until);
     setState(() {
       final index = _items.indexWhere((e) => e.id == reminder.id);
       if (index >= 0) _items[index] = updated;
     });
     await _persistReminders();
     await NotificationService.instance.rescheduleAll(_items);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '将于 ${until.month}月${until.day}日 '
+            '${until.hour.toString().padLeft(2, '0')}:${until.minute.toString().padLeft(2, '0')} 再提醒',
+          ),
+        ),
+      );
+    }
+  }
+
+  /// 从提醒一键记一笔支出，名称预填提醒标题。
+  Future<void> _recordExpense(Reminder reminder) async {
+    final result = await Navigator.of(context).push<LedgerRecord>(
+      MaterialPageRoute<LedgerRecord>(
+        builder: (_) => LedgerEditor(initialTitle: reminder.title),
+      ),
+    );
+    if (result != null) await _addLedger(result);
+  }
+
+  Future<void> _toggleDone(Reminder reminder) async {
+    final updated = reminder.copyWith(
+      done: !reminder.done,
+      clearLastNotified: true,
+      clearSnooze: !reminder.done,
+    );
+    setState(() {
+      final index = _items.indexWhere((e) => e.id == reminder.id);
+      if (index >= 0) _items[index] = updated;
+    });
+    await _persistReminders();
+    await NotificationService.instance.rescheduleAll(_items);
+    if (!mounted || reminder.done) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('已完成「${reminder.title}」'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () => _toggleDone(updated),
+        ),
+      ),
+    );
   }
 
   /// 备份恢复后重新载入数据并重建本地通知。
@@ -426,6 +513,9 @@ class _HomeScreenState extends State<HomeScreen> {
       onEdit: _openEditor,
       onDelete: _delete,
       onToggleDone: _toggleDone,
+      onDuplicate: _duplicate,
+      onSnooze: _snooze,
+      onRecordExpense: _recordExpense,
       searchQuery: _searchQuery,
       onSearchChange: (value) => setState(() => _searchQuery = value),
       showCategoryTag: category == null,

@@ -33,10 +33,10 @@ class ProfileScreen extends StatelessWidget {
     final expired = reminders.where((r) => !r.done && r.isExpired).length;
     final expenseTotal = records
         .where((r) => r.type == LedgerType.expense)
-        .fold(0.0, (sum, r) => sum + r.amount);
+        .fold(0, (sum, r) => sum + r.amountCents);
     final incomeTotal = records
         .where((r) => r.type == LedgerType.income)
-        .fold(0.0, (sum, r) => sum + r.amount);
+        .fold(0, (sum, r) => sum + r.amountCents);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
@@ -127,9 +127,9 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   _countCell('记账笔数', '${records.length}', Colors.teal),
                   _countCell('累计支出',
-                      '¥${expenseTotal.toStringAsFixed(0)}', Colors.red.shade400),
+                      formatCents(expenseTotal), Colors.red.shade400),
                   _countCell('累计收入',
-                      '¥${incomeTotal.toStringAsFixed(0)}', Colors.green.shade600),
+                      formatCents(incomeTotal), Colors.green.shade600),
                 ],
               ),
             ],

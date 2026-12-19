@@ -22,24 +22,24 @@ class LedgerScreen extends StatefulWidget {
 }
 
 class _LedgerScreenState extends State<LedgerScreen> {
-  double get _monthExpense {
+  int get _monthExpenseCents {
     final now = DateTime.now();
     return widget.records
         .where((r) =>
             r.type == LedgerType.expense &&
             r.createdAt.year == now.year &&
             r.createdAt.month == now.month)
-        .fold(0.0, (sum, r) => sum + r.amount);
+        .fold(0, (sum, r) => sum + r.amountCents);
   }
 
-  double get _monthIncome {
+  int get _monthIncomeCents {
     final now = DateTime.now();
     return widget.records
         .where((r) =>
             r.type == LedgerType.income &&
             r.createdAt.year == now.year &&
             r.createdAt.month == now.month)
-        .fold(0.0, (sum, r) => sum + r.amount);
+        .fold(0, (sum, r) => sum + r.amountCents);
   }
 
   Map<String, List<LedgerRecord>> get _grouped {
@@ -63,11 +63,11 @@ class _LedgerScreenState extends State<LedgerScreen> {
     if (result != null) await widget.onAdd(result);
   }
 
-  String _money(double value) => '¥${value.toStringAsFixed(2)}';
+  String _money(int cents) => formatCents(cents);
 
   @override
   Widget build(BuildContext context) {
-    final balance = _monthIncome - _monthExpense;
+    final balance = _monthIncomeCents - _monthExpenseCents;
     return Stack(
       children: [
         ListView(
@@ -97,12 +97,12 @@ class _LedgerScreenState extends State<LedgerScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: _summaryCell('支出', _money(_monthExpense),
+                        child: _summaryCell('支出', _money(_monthExpenseCents),
                             Colors.red.shade400),
                       ),
                       Container(width: 1, height: 40, color: Colors.grey.shade300),
                       Expanded(
-                        child: _summaryCell('收入', _money(_monthIncome),
+                        child: _summaryCell('收入', _money(_monthIncomeCents),
                             Colors.green.shade600),
                       ),
                       Container(width: 1, height: 40, color: Colors.grey.shade300),
@@ -233,7 +233,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
               ),
             ),
             Text(
-              '${isExpense ? '-' : '+'}${_money(record.amount)}',
+              '${isExpense ? '-' : '+'}${_money(record.amountCents)}',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color),
             ),
             PopupMenuButton<String>(
@@ -260,14 +260,18 @@ class _LedgerScreenState extends State<LedgerScreen> {
 
 /// 记一笔编辑页。
 class LedgerEditor extends StatefulWidget {
-  const LedgerEditor({super.key});
+  const LedgerEditor({super.key, this.initialTitle = ''});
+
+  /// 从提醒一键记账时预填的名称。
+  final String initialTitle;
 
   @override
   State<LedgerEditor> createState() => _LedgerEditorState();
 }
 
 class _LedgerEditorState extends State<LedgerEditor> {
-  final _titleController = TextEditingController();
+  late final _titleController =
+      TextEditingController(text: widget.initialTitle);
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
   LedgerType _type = LedgerType.expense;
@@ -297,8 +301,8 @@ class _LedgerEditorState extends State<LedgerEditor> {
 
   void _save() {
     final title = _titleController.text.trim();
-    final amount = double.tryParse(_amountController.text.trim()) ?? 0;
-    if (title.isEmpty || amount <= 0) {
+    final amountCents = parseAmountToCents(_amountController.text);
+    if (title.isEmpty || amountCents == null || amountCents <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('请填写名称和有效金额')),
       );
@@ -307,7 +311,7 @@ class _LedgerEditorState extends State<LedgerEditor> {
     final result = LedgerRecord(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: title,
-      amount: amount,
+      amountCents: amountCents,
       type: _type,
       categoryKey: _categoryKey,
       createdAt: _date,

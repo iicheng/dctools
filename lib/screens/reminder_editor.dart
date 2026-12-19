@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/reminder.dart';
 import '../theme.dart';
@@ -43,6 +44,43 @@ class _ReminderEditorState extends State<ReminderEditor> {
     _expireAt = existing?.expireAt ?? DateTime.now()
         .add(const Duration(days: 7))
         .copyWith(hour: 23, minute: 59);
+    if (existing == null) _loadLastChoices();
+  }
+
+  /// 新增时沿用上次的分类/颜色/提醒时间/频率，少点几下。
+  Future<void> _loadLastChoices() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      final category = prefs.getString('editor.category');
+      if (category != null) {
+        _category = ReminderCategory.values.firstWhere(
+          (e) => e.name == category,
+          orElse: () => _category,
+        );
+        _emoji = prefs.getString('editor.emoji') ?? _category.defaultEmoji;
+      }
+      _colorIndex = prefs.getInt('editor.colorIndex') ?? _colorIndex;
+      _hour = prefs.getInt('editor.hour') ?? _hour;
+      _minute = prefs.getInt('editor.minute') ?? _minute;
+      final repeat = prefs.getString('editor.repeat');
+      if (repeat != null) {
+        _repeatMode = ReminderRepeat.values.firstWhere(
+          (e) => e.name == repeat,
+          orElse: () => _repeatMode,
+        );
+      }
+    });
+  }
+
+  Future<void> _rememberChoices() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('editor.category', _category.name);
+    await prefs.setString('editor.emoji', _emoji);
+    await prefs.setInt('editor.colorIndex', _colorIndex);
+    await prefs.setInt('editor.hour', _hour);
+    await prefs.setInt('editor.minute', _minute);
+    await prefs.setString('editor.repeat', _repeatMode.name);
   }
 
   @override
@@ -116,7 +154,14 @@ class _ReminderEditorState extends State<ReminderEditor> {
     });
   }
 
-  void _save() {
+  void _quickExpireMonthEnd() {
+    final now = DateTime.now();
+    setState(() {
+      _expireAt = DateTime(now.year, now.month + 1, 0, 23, 59);
+    });
+  }
+
+  Future<void> _save() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -141,7 +186,8 @@ class _ReminderEditorState extends State<ReminderEditor> {
       lastNotifiedAt: null,
       done: existing?.done ?? false,
     );
-    Navigator.of(context).pop<Reminder>(result);
+    await _rememberChoices();
+    if (mounted) Navigator.of(context).pop<Reminder>(result);
   }
 
   Widget _sectionTitle(String text, {IconData? icon}) => Padding(
@@ -335,12 +381,20 @@ class _ReminderEditorState extends State<ReminderEditor> {
                       spacing: 8,
                       children: [
                         ActionChip(
+                          label: const Text('明天'),
+                          onPressed: () => _quickExpire(1),
+                        ),
+                        ActionChip(
                           label: const Text('3 天后'),
                           onPressed: () => _quickExpire(3),
                         ),
                         ActionChip(
                           label: const Text('7 天后'),
                           onPressed: () => _quickExpire(7),
+                        ),
+                        ActionChip(
+                          label: const Text('月底'),
+                          onPressed: _quickExpireMonthEnd,
                         ),
                         ActionChip(
                           label: const Text('1 个月后'),
