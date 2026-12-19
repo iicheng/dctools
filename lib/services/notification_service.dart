@@ -74,15 +74,18 @@ class NotificationService {
         ?.requestPermissions(alert: true, badge: true, sound: true);
   }
 
+  /// 每条预留的连续通知 ID 数量，与 Reminder.notificationBase 配套。
+  static const int _idsPerReminder = 64;
+
   /// 为一条记录调度所有未来的提醒时间点。
   Future<void> schedule(Reminder reminder) async {
     if (kIsWeb || !_ready || reminder.done) return;
 
-    final times = reminder.upcomingNotificationTimes();
-    final base = reminder.notificationId & 0x7fffff00;
+    final times = reminder.upcomingNotificationTimes(maxPoints: _idsPerReminder);
+    final base = reminder.notificationBase;
     final body = _notificationBody(reminder);
 
-    for (var i = 0; i < times.length && i < 64; i++) {
+    for (var i = 0; i < times.length && i < _idsPerReminder; i++) {
       final point = times[i];
       final lead = reminder.expireAt.difference(point).inMinutes;
       final leadText = lead <= 0
@@ -107,8 +110,8 @@ class NotificationService {
   /// 取消一条记录已调度的所有通知。
   Future<void> cancel(Reminder reminder) async {
     if (kIsWeb || !_ready) return;
-    final base = reminder.notificationId & 0x7fffff00;
-    for (var i = 0; i < 64; i++) {
+    final base = reminder.notificationBase;
+    for (var i = 0; i < _idsPerReminder; i++) {
       await _plugin.cancel(id: base + i);
     }
   }

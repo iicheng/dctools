@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config.dart';
 import '../models/ledger.dart';
 import '../models/reminder.dart';
+import '../services/backup_service.dart';
 import '../widgets/glass.dart';
 
-/// 我的页：记录概况 + 入口（数据统计 / 清除已完成）+ 开发者与版本。
+/// 我的页：记录概况 + 入口（数据统计 / 备份恢复 / 清除已完成）+ 开发者与版本。
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     super.key,
@@ -13,12 +15,15 @@ class ProfileScreen extends StatelessWidget {
     required this.records,
     required this.onOpenStats,
     required this.onClearFinished,
+    required this.onRestored,
   });
 
   final List<Reminder> reminders;
   final List<LedgerRecord> records;
   final VoidCallback onOpenStats;
   final VoidCallback onClearFinished;
+  /// 导入成功后由主页重新载入数据并重建通知。
+  final Future<void> Function() onRestored;
 
   @override
   Widget build(BuildContext context) {
@@ -157,6 +162,23 @@ class ProfileScreen extends StatelessWidget {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5EC),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.backup_outlined,
+                      color: Color(0xFF3D8A6A), size: 20),
+                ),
+                title: const Text('备份与恢复'),
+                subtitle: const Text('导出文本备份，换机可粘贴恢复'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _showBackupSheet(context),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              ListTile(
+                leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
                     color: const Color(0xFFFFEBEA),
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -171,31 +193,160 @@ class ProfileScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        GlassCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              const Icon(Icons.favorite_border_rounded,
-                  size: 22, color: Color(0xFFE08AA0)),
-              const SizedBox(height: 8),
-              Text(
-                '开发者：${AppConfig.developer}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF2B5D78),
-                ),
+        const SizedBox(height: 28),
+        Column(
+          children: [
+            const Icon(Icons.favorite_border_rounded,
+                size: 22, color: Color(0xFFE08AA0)),
+            const SizedBox(height: 8),
+            Text(
+              '开发者：${AppConfig.developer}',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF2B5D78),
               ),
-              const SizedBox(height: 4),
-              Text(
-                AppConfig.versionLabel,
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              AppConfig.versionLabel,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
+          ],
         ),
       ],
+    );
+  }
+
+  void _showBackupSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              '备份与恢复',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '数据只存在本机，导出一份文本可防换机丢失。',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              icon: const Icon(Icons.copy_all_outlined),
+              label: const Text('导出并复制备份文本'),
+              onPressed: () async {
+                final text = BackupService.exportJson(
+                  reminders: reminders,
+                  ledgers: records,
+                );
+                await Clipboard.setData(ClipboardData(text: text));
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('备份已复制，可粘贴到备忘录保存')),
+                  );
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.restore_outlined),
+              label: const Text('从文本恢复'),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _showImportDialog(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showImportDialog(BuildContext context) {
+    final controller = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('粘贴备份文本'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: TextField(
+            controller: controller,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              hintText: '把之前导出的备份文本粘贴到这里',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final data = BackupService.parseImport(controller.text.trim());
+              if (data == null) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('备份文本格式不正确')),
+                  );
+                }
+                return;
+              }
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('确认恢复'),
+                  content: Text(
+                    '将用备份中的 ${data.reminders.length} 条提醒、'
+                    '${data.ledgers.length} 笔账目覆盖当前数据，确定继续？',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(c).pop(false),
+                      child: const Text('取消'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(c).pop(true),
+                      child: const Text('覆盖恢复'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
+              await BackupService.restore(data);
+              await onRestored();
+              if (ctx.mounted) Navigator.of(ctx).pop();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('恢复成功')),
+                );
+              }
+            },
+            child: const Text('恢复'),
+          ),
+        ],
+      ),
     );
   }
 

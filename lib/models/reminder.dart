@@ -178,7 +178,24 @@ class Reminder {
         createdAt: createdAt ?? this.createdAt,
       );
 
-  int get notificationId => id.hashCode & 0x7fffffff;
+  /// 稳定哈希得到的通知 ID，范围 0..0x1FFFFFF（25 bit）。
+  ///
+  /// 不用 String.hashCode：它跨进程不稳定，且旧代码用 `& 0x7fffff00`
+  /// 把低 8 位清零后，多条记录极易落到同一个 base，通知互相覆盖。
+  /// 这里改用 FNV-1a，并由 [notificationBase] 为每条记录预留 64 个连续 ID。
+  int get notificationId => _stableHash(id) % 0x2000000;
+
+  /// 该记录第 0 个通知点的 ID，后续点为 base+1 ... base+63。
+  int get notificationBase => notificationId * 64;
+
+  static int _stableHash(String value) {
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash & 0x7fffffff;
+  }
 
   bool get isExpired => DateTime.now().isAfter(expireAt);
 
@@ -214,80 +231,69 @@ class Reminder {
       .map((m) => expireAt.subtract(Duration(minutes: m)))
       .toList();
 
-  /// 当前时刻是否应该提醒（供 Web 轮询使用）。
-  /// 命中「到期前提醒点」或当天重复提醒点；同一时刻只提醒一次。
-  bool shouldNotifyAt(DateTime now) {
-    if (done) return false;
-
-    final candidates = <DateTime>[...leadTimes()];
-    final interval = repeatMode.intervalDays;
-    if (interval == null) {
-      candidates.add(expireAt);
-    } else {
-      final start = DateTime(createdAt.year, createdAt.month, createdAt.day);
-      final end = DateTime(expireAt.year, expireAt.month, expireAt.day);
-      for (var d = DateTime(now.year, now.month, now.day);
-          !d.isAfter(end);
-          d = d.add(const Duration(days: 1))) {
-        if (d.difference(start).inDays % interval == 0) {
-          candidates.add(
-              DateTime(d.year, d.month, d.day, remindHour, remindMinute));
-        }
-      }
-    }
-
-    for (final point in candidates) {
-      final diff = now.difference(point).inSeconds;
-      if (diff >= 0 && diff <= 60) {
-        if (lastNotifiedAt != null &&
-            lastNotifiedAt!.difference(point).inSeconds.abs() < 90) {
-          return false;
-        }
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /// 从今天到到期日之间所有需要提醒的时间点（供 iOS 批量调度本地通知）。
-  /// 包含到期前的多选提醒 + 重复频率提醒，最多 maxPoints 条。
-  List<DateTime> upcomingNotificationTimes({int maxPoints = 64}) {
+  /// 生成 [from] 到 [until] 之间的全部提醒时间点，升序、相邻 30 秒内去重。
+  /// Web 轮询和原生调度共用此方法，避免两套逻辑漂移。
+  List<DateTime> _timesBetween(DateTime from, DateTime until) {
     if (done) return <DateTime>[];
 
-    final result = <DateTime>[];
-    final now = DateTime.now();
-
-    // 1. 到期前多选提醒
+    final points = <DateTime>[];
     for (final t in leadTimes()) {
-      if (t.isAfter(now)) result.add(t);
+      if (!t.isBefore(from) && !t.isAfter(until)) points.add(t);
     }
 
-    // 2. 重复频率提醒
-    var day = DateTime(now.year, now.month, now.day);
-    final end = DateTime(expireAt.year, expireAt.month, expireAt.day);
-    final start = DateTime(createdAt.year, createdAt.month, createdAt.day);
     final interval = repeatMode.intervalDays;
+    final startDay = DateTime(createdAt.year, createdAt.month, createdAt.day);
+    final endDay = DateTime(expireAt.year, expireAt.month, expireAt.day);
+    var day = DateTime(from.year, from.month, from.day);
     var guard = 0;
-    while (!day.isAfter(end) && guard < 120) {
-      final due = DateTime(day.year, day.month, day.day, remindHour, remindMinute);
-      if (due.isAfter(now)) {
-        final offset = day.difference(start).inDays;
-        final matches = interval == null ? day == end : offset % interval == 0;
-        if (matches) result.add(due);
+    while (!day.isAfter(endDay) && guard < 120) {
+      final due =
+          DateTime(day.year, day.month, day.day, remindHour, remindMinute);
+      if (!due.isBefore(from) && !due.isAfter(until)) {
+        final offset = day.difference(startDay).inDays;
+        final matches =
+            interval == null ? day == endDay : offset >= 0 && offset % interval == 0;
+        if (matches) points.add(due);
       }
       day = day.add(const Duration(days: 1));
       guard++;
     }
 
-    result.sort();
+    points.sort();
     final unique = <DateTime>[];
-    for (final t in result) {
+    for (final t in points) {
       if (unique.isEmpty || t.difference(unique.last).inSeconds > 30) {
         unique.add(t);
       }
     }
-    return unique.length > maxPoints
-        ? unique.sublist(unique.length - maxPoints)
-        : unique;
+    return unique;
+  }
+
+  /// 当前时刻是否应该提醒（供 Web 轮询使用）。
+  /// 只检查 [now-60s, now] 这个窗口，避免每次轮询重算全部未来时间点。
+  bool shouldNotifyAt(DateTime now) {
+    if (done) return false;
+    final points = _timesBetween(
+      now.subtract(const Duration(seconds: 60)),
+      now,
+    );
+    for (final point in points) {
+      if (lastNotifiedAt != null &&
+          lastNotifiedAt!.difference(point).inSeconds.abs() < 90) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /// 从现在到到期日之间最近的 maxPoints 个提醒点（供 iOS 批量调度）。
+  /// 取「最早」的 maxPoints 而非最晚，避免长期提醒丢掉近期时间点。
+  List<DateTime> upcomingNotificationTimes({int maxPoints = 64}) {
+    if (done) return <DateTime>[];
+    final now = DateTime.now();
+    final endDay = DateTime(expireAt.year, expireAt.month, expireAt.day);
+    final points = _timesBetween(now, endDay.add(const Duration(days: 1)));
+    return points.length > maxPoints ? points.sublist(0, maxPoints) : points;
   }
 }

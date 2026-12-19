@@ -31,17 +31,15 @@ class _HomeScreenState extends State<HomeScreen> {
   List<LedgerRecord> _ledgers = <LedgerRecord>[];
   bool _loading = true;
   bool _checking = false;
-  Timer? _ticker;
+  // 5 秒仅用于到期提醒轮询；UI 倒计时低频刷新，避免每 5 秒重建全部页面。
+  Timer? _dueTicker;
+  Timer? _uiTicker;
 
   int _navIndex = 0;
   int _timeFilter = 0; // 0 全部 / 1 七天内到期 / 2 已过期
+  String _searchQuery = '';
 
   static const List<LiquidNavItem> _navItems = <LiquidNavItem>[
-    LiquidNavItem(
-      icon: Icons.checklist_outlined,
-      selectedIcon: Icons.checklist_rounded,
-      label: '清单',
-    ),
     LiquidNavItem(
       icon: Icons.local_offer_outlined,
       selectedIcon: Icons.local_offer_rounded,
@@ -68,13 +66,20 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _load();
-    // Web 端靠轮询按频率触发提醒；原生端同时调度了系统本地通知。
-    _ticker = Timer.periodic(const Duration(seconds: 5), (_) => _tick());
+    // Web 端靠轮询触发提醒；原生端同时调度了系统本地通知。
+    _dueTicker = Timer.periodic(const Duration(seconds: 5), (_) {
+      _checkDue(DateTime.now());
+    });
+    // 天数/倒计时文案按分钟刷新即可，无需跟着提醒轮询走。
+    _uiTicker = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
-    _ticker?.cancel();
+    _dueTicker?.cancel();
+    _uiTicker?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -93,12 +98,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _persistReminders() => ReminderStore.save(_items);
   Future<void> _persistLedgers() => LedgerStore.save(_ledgers);
-
-  void _tick() {
-    final now = DateTime.now();
-    if (mounted) setState(() {});
-    _checkDue(now);
-  }
 
   Future<void> _checkDue(DateTime now) async {
     if (_checking) return;
@@ -173,6 +172,106 @@ class _HomeScreenState extends State<HomeScreen> {
     await _persistReminders();
   }
 
+  /// 备份恢复后重新载入数据并重建本地通知。
+  Future<void> _restoreData() async {
+    final items = await ReminderStore.load();
+    final ledgers = await LedgerStore.load();
+    if (!mounted) return;
+    setState(() {
+      _items = items
+        ..sort((a, b) => a.expireAt.compareTo(b.expireAt));
+      _ledgers = ledgers;
+    });
+    await NotificationService.instance.rescheduleAll(items);
+  }
+
+  /// 当前导航分类对应的记录集合（用于批量操作）。
+  List<Reminder> get _currentScope {
+    return switch (_navIndex) {
+      0 => _items.where((r) => r.category == ReminderCategory.coupon).toList(),
+      1 => _items.where((r) => r.category == ReminderCategory.task).toList(),
+      _ => List<Reminder>.from(_items),
+    };
+  }
+
+  Future<void> _batchDone() async {
+    final scope = _currentScope.where((r) => !r.done).toList();
+    if (scope.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前没有待办提醒')),
+        );
+      }
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('批量完成'),
+        content: Text('将当前列表的 ${scope.length} 条提醒全部标记为完成？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = scope.map((r) => r.id).toSet();
+    for (final r in scope) {
+      await NotificationService.instance.cancel(r);
+    }
+    setState(() {
+      _items = _items.map((r) {
+        return ids.contains(r.id)
+            ? r.copyWith(done: true, clearLastNotified: true)
+            : r;
+      }).toList();
+    });
+    await _persistReminders();
+  }
+
+  Future<void> _batchDelete() async {
+    final scope = _currentScope;
+    if (scope.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('当前没有提醒')),
+        );
+      }
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('批量删除'),
+        content: Text('将删除当前列表的全部 ${scope.length} 条提醒，不可恢复。确定继续？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = scope.map((r) => r.id).toSet();
+    for (final r in scope) {
+      await NotificationService.instance.cancel(r);
+    }
+    setState(() => _items.removeWhere((r) => ids.contains(r.id)));
+    await _persistReminders();
+  }
+
   Future<void> _clearFinished() async {
     final finished = _items.where((r) => r.done).toList();
     if (finished.isEmpty) {
@@ -218,9 +317,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _onAddPressed() async {
-    if (_navIndex == 3) {
+    if (_navIndex == 2) {
       _openLedgerEditor();
-    } else if (_navIndex == 4) {
+    } else if (_navIndex == 3) {
       _openStats();
     } else {
       await _openEditor();
@@ -323,6 +422,8 @@ class _HomeScreenState extends State<HomeScreen> {
       onEdit: _openEditor,
       onDelete: _delete,
       onToggleDone: _toggleDone,
+      searchQuery: _searchQuery,
+      onSearchChange: (value) => setState(() => _searchQuery = value),
       showCategoryTag: category == null,
       emptyIcon: category == ReminderCategory.coupon
           ? Icons.local_offer_outlined
@@ -339,12 +440,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pendingCount = _items.where((r) => !r.done).length;
     final subtitle = switch (_navIndex) {
-      0 => '全部待办 · $pendingCount 条',
-      1 => '优惠券 · ${_forCategory(ReminderCategory.coupon).where((r) => !r.done).length} 张',
-      2 => '事项 · ${_forCategory(ReminderCategory.task).where((r) => !r.done).length} 件',
-      3 => '记录每一笔收支',
+      0 => '优惠券 · ${_forCategory(ReminderCategory.coupon).where((r) => !r.done).length} 张',
+      1 => '事项 · ${_forCategory(ReminderCategory.task).where((r) => !r.done).length} 件',
+      2 => '记录每一笔收支',
       _ => '记录与设置',
     };
 
@@ -359,7 +458,7 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _navIndex == 4 ? AppConfig.name : _navItems[_navIndex].label,
+              _navIndex == 3 ? AppConfig.name : _navItems[_navIndex].label,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -377,15 +476,21 @@ class _HomeScreenState extends State<HomeScreen> {
             onSelected: (value) {
               if (value == 'test') _testReminder();
               if (value == 'clear') _clearFinished();
+              if (value == 'batchDone') _batchDone();
+              if (value == 'batchDelete') _batchDelete();
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem<String>(value: 'test', child: Text('预览提醒效果')),
-              PopupMenuItem<String>(value: 'clear', child: Text('清除已完成')),
+            itemBuilder: (context) => [
+              const PopupMenuItem<String>(value: 'test', child: Text('预览提醒效果')),
+              if (_navIndex <= 1) ...const [
+                PopupMenuItem<String>(value: 'batchDone', child: Text('批量完成本页')),
+                PopupMenuItem<String>(value: 'batchDelete', child: Text('批量删除本页')),
+              ],
+              const PopupMenuItem<String>(value: 'clear', child: Text('清除已完成')),
             ],
           ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
-            tooltip: _navIndex == 3 ? '记一笔' : '新增提醒',
+            tooltip: _navIndex == 2 ? '记一笔' : '新增提醒',
             onPressed: _onAddPressed,
           ),
         ],
@@ -398,7 +503,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   controller: _pageController,
                   onPageChanged: (index) => setState(() => _navIndex = index),
                   children: <Widget>[
-                    _listPage(null),
                     _listPage(ReminderCategory.coupon),
                     _listPage(ReminderCategory.task),
                     LedgerScreen(
@@ -411,6 +515,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       records: _ledgers,
                       onOpenStats: _openStats,
                       onClearFinished: _clearFinished,
+                      onRestored: _restoreData,
                     ),
                   ],
                 ),
