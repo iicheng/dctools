@@ -78,6 +78,18 @@ jobs:
             echo "未找到 app_icon.png，使用默认 Flutter 图标"
           fi
 
+      - name: 设置启动图（福袋，与图标统一）
+        run: |
+          # Flutter 默认启动页引用 LaunchImage.imageset，让启动/切后台画面与主屏幕图标一致
+          LI="ios/Runner/Assets.xcassets/LaunchImage.imageset"
+          if [ -d "$LI" ]; then
+            cp launch_image.png       "$LI/LaunchImage.png"      && echo "覆盖 LaunchImage.png"
+            cp launch_image@2x.png    "$LI/LaunchImage@2x.png"   && echo "覆盖 LaunchImage@2x.png"
+            cp launch_image@3x.png    "$LI/LaunchImage@3x.png"   && echo "覆盖 LaunchImage@3x.png"
+          else
+            echo "未找到 LaunchImage.imageset，跳过"
+          fi
+
       - name: 安装依赖
         run: flutter pub get
 
