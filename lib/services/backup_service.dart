@@ -1,4 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/ledger.dart';
 import '../models/reminder.dart';
@@ -7,23 +12,30 @@ import 'reminder_store.dart';
 
 /// 一份可序列化的本地备份内容。
 class BackupData {
-  const BackupData({required this.reminders, required this.ledgers});
+  const BackupData({
+    required this.reminders,
+    required this.ledgers,
+    this.customCategories = const <LedgerCategory>[],
+    this.monthlyBudgetCents,
+  });
 
   final List<Reminder> reminders;
   final List<LedgerRecord> ledgers;
+  final List<LedgerCategory> customCategories;
+  final int? monthlyBudgetCents;
 }
 
-/// 备份服务：把提醒 + 记账导出为 JSON 文本，或从文本恢复。
-///
-/// 不引入任何第三方依赖，Web / iOS / Android 通用；
-/// 导出后可复制到备忘录、微信收藏或网盘，导入时粘贴回来即可。
+/// 备份服务：提醒 + 记账导出为 JSON，可复制文本，也可分享为文件。
 class BackupService {
   static const String _format = 'dctools-backup';
-  static const String _version = '1';
+  static const String _version = '2';
+  static const String _lastBackupKey = 'dctools.lastBackupAt';
 
   static String exportJson({
     required List<Reminder> reminders,
     required List<LedgerRecord> ledgers,
+    List<LedgerCategory> customCategories = const <LedgerCategory>[],
+    int? monthlyBudgetCents,
   }) {
     final Map<String, dynamic> data = <String, dynamic>{
       'format': _format,
@@ -31,11 +43,13 @@ class BackupService {
       'exportedAt': DateTime.now().toIso8601String(),
       'reminders': reminders.map((e) => e.toJson()).toList(),
       'ledgers': ledgers.map((e) => e.toJson()).toList(),
+      'customCategories': customCategories.map((e) => e.toJson()).toList(),
+      'monthlyBudgetCents': monthlyBudgetCents,
     };
     return const JsonEncoder.withIndent('  ').convert(data);
   }
 
-  /// 解析备份文本；格式不对返回 null。
+  /// 解析备份文本；兼容旧版 v1（无自定义分类/预算、金额为元）。
   static BackupData? parseImport(String raw) {
     try {
       final decoded = jsonDecode(raw);
@@ -46,18 +60,85 @@ class BackupService {
       final ledgersRaw = decoded['ledgers'];
       if (remindersRaw is! List || ledgersRaw is! List) return null;
 
-      final reminders = remindersRaw
-          .whereType<Map<String, dynamic>>()
-          .map(Reminder.fromJson)
-          .toList();
-      final ledgers = ledgersRaw
-          .whereType<Map<String, dynamic>>()
-          .map(LedgerRecord.fromJson)
-          .toList();
-      return BackupData(reminders: reminders, ledgers: ledgers);
+      final categoriesRaw = decoded['customCategories'];
+      return BackupData(
+        reminders: remindersRaw
+            .whereType<Map<String, dynamic>>()
+            .map(Reminder.fromJson)
+            .toList(),
+        ledgers: ledgersRaw
+            .whereType<Map<String, dynamic>>()
+            .map(LedgerRecord.fromJson)
+            .toList(),
+        customCategories: categoriesRaw is List
+            ? categoriesRaw
+                .whereType<Map<String, dynamic>>()
+                .map(LedgerCategory.fromJson)
+                .toList()
+            : const <LedgerCategory>[],
+        monthlyBudgetCents:
+            (decoded['monthlyBudgetCents'] as num?)?.toInt(),
+      );
     } catch (_) {
       return null;
     }
+  }
+
+  /// 导出为 .json 文件并调起系统分享（微信、网盘、「文件」App 等）。
+  static Future<void> exportAsFile({
+    required List<Reminder> reminders,
+    required List<LedgerRecord> ledgers,
+    List<LedgerCategory> customCategories = const <LedgerCategory>[],
+    int? monthlyBudgetCents,
+  }) async {
+    final text = exportJson(
+      reminders: reminders,
+      ledgers: ledgers,
+      customCategories: customCategories,
+      monthlyBudgetCents: monthlyBudgetCents,
+    );
+    final now = DateTime.now();
+    final stamp =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    await SharePlus.instance.share(
+      ShareParams(
+        files: <XFile>[
+          XFile.fromData(
+            Uint8List.fromList(utf8.encode(text)),
+            name: 'xiaojinku-backup-$stamp.json',
+            mimeType: 'application/json',
+          ),
+        ],
+        subject: '小金库备份',
+      ),
+    );
+    await markExported();
+  }
+
+  /// 从文件导入：用户取消选择返回 null，格式不对返回 null 并由上层提示。
+  static Future<BackupData?> pickAndParseFile() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: <String>['json', 'txt'],
+      withData: true,
+    );
+    final bytes = result?.files.single.bytes;
+    if (bytes == null) return null;
+    return parseImport(utf8.decode(bytes));
+  }
+
+  static Future<void> markExported() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      _lastBackupKey,
+      DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  static Future<DateTime?> lastBackupAt() async {
+    final prefs = await SharedPreferences.getInstance();
+    final ms = prefs.getInt(_lastBackupKey);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
   /// 覆盖式恢复本地数据。调用方负责随后刷新 UI 与重建通知。

@@ -169,7 +169,7 @@ class ProfileScreen extends StatelessWidget {
                       color: Color(0xFF3D8A6A), size: 20),
                 ),
                 title: const Text('备份与恢复'),
-                subtitle: const Text('导出文本备份，换机可粘贴恢复'),
+                subtitle: const Text('导出文件或文本备份，换机可恢复'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => _showBackupSheet(context),
               ),
@@ -247,8 +247,55 @@ class ProfileScreen extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: Colors.grey),
               textAlign: TextAlign.center,
             ),
+            const SizedBox(height: 6),
+            FutureBuilder<DateTime?>(
+              future: BackupService.lastBackupAt(),
+              builder: (context, snapshot) {
+                final at = snapshot.data;
+                return Text(
+                  at == null
+                      ? '还没有导出过备份'
+                      : '上次备份：${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')} '
+                          '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  textAlign: TextAlign.center,
+                );
+              },
+            ),
             const SizedBox(height: 18),
             FilledButton.icon(
+              icon: const Icon(Icons.ios_share_outlined),
+              label: const Text('导出备份文件并分享'),
+              onPressed: () async {
+                await BackupService.exportAsFile(
+                  reminders: reminders,
+                  ledgers: records,
+                );
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.file_open_outlined),
+              label: const Text('从备份文件恢复'),
+              onPressed: () async {
+                final data = await BackupService.pickAndParseFile();
+                if (data == null) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('未选择文件或备份格式不正确')),
+                    );
+                  }
+                  return;
+                }
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (context.mounted) {
+                  await _confirmAndRestore(context, data);
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
               icon: const Icon(Icons.copy_all_outlined),
               label: const Text('导出并复制备份文本'),
               onPressed: () async {
@@ -257,6 +304,7 @@ class ProfileScreen extends StatelessWidget {
                   ledgers: records,
                 );
                 await Clipboard.setData(ClipboardData(text: text));
+                await BackupService.markExported();
                 if (ctx.mounted) {
                   Navigator.of(ctx).pop();
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -313,34 +361,9 @@ class ProfileScreen extends StatelessWidget {
                 }
                 return;
               }
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: const Text('确认恢复'),
-                  content: Text(
-                    '将用备份中的 ${data.reminders.length} 条提醒、'
-                    '${data.ledgers.length} 笔账目覆盖当前数据，确定继续？',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(c).pop(false),
-                      child: const Text('取消'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.of(c).pop(true),
-                      child: const Text('覆盖恢复'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed != true) return;
-              await BackupService.restore(data);
-              await onRestored();
               if (ctx.mounted) Navigator.of(ctx).pop();
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('恢复成功')),
-                );
+                await _confirmAndRestore(context, data);
               }
             },
             child: const Text('恢复'),
@@ -348,6 +371,40 @@ class ProfileScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmAndRestore(
+    BuildContext context,
+    BackupData data,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('确认恢复'),
+        content: Text(
+          '将用备份中的 ${data.reminders.length} 条提醒、'
+          '${data.ledgers.length} 笔账目覆盖当前数据，确定继续？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('覆盖恢复'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await BackupService.restore(data);
+    await onRestored();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('恢复成功')),
+      );
+    }
   }
 
   Widget _countCell(String label, String value, Color color) => Expanded(

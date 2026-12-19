@@ -85,8 +85,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _load() async {
-    final items = await ReminderStore.load();
-    final ledgers = await LedgerStore.load();
+    final reminderResult = await ReminderStore.loadResult();
+    final ledgerResult = await LedgerStore.loadResult();
+    final items = reminderResult.items;
+    final ledgers = ledgerResult.items;
     if (!mounted) return;
     setState(() {
       _items = items;
@@ -94,6 +96,15 @@ class _HomeScreenState extends State<HomeScreen> {
       _loading = false;
     });
     await NotificationService.instance.rescheduleAll(items);
+    if ((reminderResult.corrupted || ledgerResult.corrupted) && mounted) {
+      // 原始数据已隔离保留，不会被覆盖；提示用户先导出备份排查。
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('检测到本地数据损坏，原始数据已隔离保留，请到「我的」导出备份'),
+          duration: Duration(seconds: 6),
+        ),
+      );
+    }
   }
 
   Future<void> _persistReminders() => ReminderStore.save(_items);
@@ -136,9 +147,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (result == null) return;
 
-    if (existing != null) {
-      await NotificationService.instance.cancel(existing);
-    }
     setState(() {
       if (existing != null) {
         final index = _items.indexWhere((e) => e.id == existing.id);
@@ -153,23 +161,23 @@ class _HomeScreenState extends State<HomeScreen> {
       _items.sort((a, b) => a.expireAt.compareTo(b.expireAt));
     });
     await _persistReminders();
-    await NotificationService.instance.schedule(result);
+    await NotificationService.instance.rescheduleAll(_items);
   }
 
   Future<void> _delete(Reminder reminder) async {
-    await NotificationService.instance.cancel(reminder);
     setState(() => _items.removeWhere((e) => e.id == reminder.id));
     await _persistReminders();
+    await NotificationService.instance.rescheduleAll(_items);
   }
 
   Future<void> _toggleDone(Reminder reminder) async {
-    await NotificationService.instance.cancel(reminder);
     final updated = reminder.copyWith(done: !reminder.done, clearLastNotified: true);
     setState(() {
       final index = _items.indexWhere((e) => e.id == reminder.id);
       if (index >= 0) _items[index] = updated;
     });
     await _persistReminders();
+    await NotificationService.instance.rescheduleAll(_items);
   }
 
   /// 备份恢复后重新载入数据并重建本地通知。
@@ -223,9 +231,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (confirmed != true || !mounted) return;
     final ids = scope.map((r) => r.id).toSet();
-    for (final r in scope) {
-      await NotificationService.instance.cancel(r);
-    }
     setState(() {
       _items = _items.map((r) {
         return ids.contains(r.id)
@@ -234,6 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }).toList();
     });
     await _persistReminders();
+    await NotificationService.instance.rescheduleAll(_items);
   }
 
   Future<void> _batchDelete() async {
@@ -265,11 +271,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (confirmed != true || !mounted) return;
     final ids = scope.map((r) => r.id).toSet();
-    for (final r in scope) {
-      await NotificationService.instance.cancel(r);
-    }
     setState(() => _items.removeWhere((r) => ids.contains(r.id)));
     await _persistReminders();
+    await NotificationService.instance.rescheduleAll(_items);
   }
 
   Future<void> _clearFinished() async {
@@ -283,10 +287,10 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     for (final reminder in finished) {
-      await NotificationService.instance.cancel(reminder);
-    }
+      }
     setState(() => _items.removeWhere((r) => r.done));
     await _persistReminders();
+    await NotificationService.instance.rescheduleAll(_items);
   }
 
   Future<void> _addLedger(LedgerRecord record) async {

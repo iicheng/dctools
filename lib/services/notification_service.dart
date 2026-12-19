@@ -74,19 +74,31 @@ class NotificationService {
         ?.requestPermissions(alert: true, badge: true, sound: true);
   }
 
-  /// 每条预留的连续通知 ID 数量，与 Reminder.notificationBase 配套。
-  static const int _idsPerReminder = 64;
+  /// iOS 一个 App 最多挂 64 条待发本地通知（全局上限，不是每条 64 条）。
+  static const int maxScheduled = 64;
 
-  /// 为一条记录调度所有未来的提醒时间点。
-  Future<void> schedule(Reminder reminder) async {
-    if (kIsWeb || !_ready || reminder.done) return;
+  /// 全 App 统一调度：收集所有提醒的未来时间点，取全局最早的 64 条。
+  ///
+  /// 每次打开 App、增删改提醒后都调用本方法重建，排不进前 64 的时间点
+  /// 会在下次打开 App 时自动补排。通知 ID 仍用每条记录的稳定 base 偏移，
+  /// 同一时间点重复调度只会覆盖自己，不会互相挤掉。
+  Future<void> rescheduleAll(List<Reminder> reminders) async {
+    if (kIsWeb || !_ready) return;
+    await _plugin.cancelAll();
 
-    final times = reminder.upcomingNotificationTimes(maxPoints: _idsPerReminder);
-    final base = reminder.notificationBase;
-    final body = _notificationBody(reminder);
+    final pending = <(Reminder, DateTime)>[];
+    for (final reminder in reminders) {
+      if (reminder.done) continue;
+      for (final time in reminder.upcomingNotificationTimes()) {
+        pending.add((reminder, time));
+      }
+    }
+    pending.sort((a, b) => a.$2.compareTo(b.$2));
 
-    for (var i = 0; i < times.length && i < _idsPerReminder; i++) {
-      final point = times[i];
+    final rankByReminder = <String, int>{};
+    for (final (reminder, point) in pending.take(maxScheduled)) {
+      final rank = rankByReminder[reminder.id] ?? 0;
+      rankByReminder[reminder.id] = rank + 1;
       final lead = reminder.expireAt.difference(point).inMinutes;
       final leadText = lead <= 0
           ? '到期提醒'
@@ -96,32 +108,14 @@ class NotificationService {
                   ? '还有 ${lead ~/ 60} 小时到期'
                   : '还有 ${lead ~/ 1440} 天到期';
       await _plugin.zonedSchedule(
-        id: base + i,
+        id: reminder.notificationBase + rank,
         title: '${reminder.emoji} ${reminder.title} · $leadText',
-        body: body,
+        body: _notificationBody(reminder),
         scheduledDate: tz.TZDateTime.from(point, tz.local),
         payload: reminder.id,
         notificationDetails: _details,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       );
-    }
-  }
-
-  /// 取消一条记录已调度的所有通知。
-  Future<void> cancel(Reminder reminder) async {
-    if (kIsWeb || !_ready) return;
-    final base = reminder.notificationBase;
-    for (var i = 0; i < _idsPerReminder; i++) {
-      await _plugin.cancel(id: base + i);
-    }
-  }
-
-  /// App 启动时按当前数据重建全部通知。
-  Future<void> rescheduleAll(List<Reminder> reminders) async {
-    if (kIsWeb || !_ready) return;
-    await _plugin.cancelAll();
-    for (final reminder in reminders) {
-      await schedule(reminder);
     }
   }
 

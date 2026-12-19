@@ -10,11 +10,38 @@ extension LedgerTypeX on LedgerType {
 
 /// 记账分类（预置 emoji + 名称）。
 class LedgerCategory {
-  const LedgerCategory(this.key, this.emoji, this.label);
+  const LedgerCategory(
+    this.key,
+    this.emoji,
+    this.label, {
+    this.type = LedgerType.expense,
+    this.isCustom = false,
+  });
 
   final String key;
   final String emoji;
   final String label;
+  final LedgerType type;
+  final bool isCustom;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'key': key,
+        'emoji': emoji,
+        'label': label,
+        'type': type.name,
+      };
+
+  factory LedgerCategory.fromJson(Map<String, dynamic> json) =>
+      LedgerCategory(
+        json['key'] as String? ?? '',
+        json['emoji'] as String? ?? '📦',
+        json['label'] as String? ?? '其他',
+        type: LedgerType.values.firstWhere(
+          (e) => e.name == json['type'],
+          orElse: () => LedgerType.expense,
+        ),
+        isCustom: true,
+      );
 
   static const List<LedgerCategory> expenses = <LedgerCategory>[
     LedgerCategory('food', '🍜', '餐饮'),
@@ -27,24 +54,38 @@ class LedgerCategory {
   ];
 
   static const List<LedgerCategory> incomes = <LedgerCategory>[
-    LedgerCategory('salary', '💰', '工资'),
-    LedgerCategory('bonus', '🎁', '奖金'),
-    LedgerCategory('invest', '📈', '理财'),
-    LedgerCategory('other_income', '📦', '其他'),
+    LedgerCategory('salary', '💰', '工资', type: LedgerType.income),
+    LedgerCategory('bonus', '🎁', '奖金', type: LedgerType.income),
+    LedgerCategory('invest', '📈', '理财', type: LedgerType.income),
+    LedgerCategory('other_income', '📦', '其他', type: LedgerType.income),
   ];
 
-  static List<LedgerCategory> of(LedgerType type) =>
-      type == LedgerType.expense ? expenses : incomes;
+  static List<LedgerCategory> of(
+    LedgerType type, [
+    List<LedgerCategory> custom = const <LedgerCategory>[],
+  ]) =>
+      <LedgerCategory>[
+        ...(type == LedgerType.expense ? expenses : incomes),
+        ...custom.where((c) => c.type == type),
+      ];
 
-  static String emojiOf(String key) => [...expenses, ...incomes]
-      .where((c) => c.key == key)
-      .map((c) => c.emoji)
-      .firstWhere((_) => true, orElse: () => '📦');
+  static String emojiOf(
+    String key, [
+    List<LedgerCategory> custom = const <LedgerCategory>[],
+  ]) =>
+      [...expenses, ...incomes, ...custom]
+          .where((c) => c.key == key)
+          .map((c) => c.emoji)
+          .firstWhere((_) => true, orElse: () => '📦');
 
-  static String labelOf(String key) => [...expenses, ...incomes]
-      .where((c) => c.key == key)
-      .map((c) => c.label)
-      .firstWhere((_) => true, orElse: () => '其他');
+  static String labelOf(
+    String key, [
+    List<LedgerCategory> custom = const <LedgerCategory>[],
+  ]) =>
+      [...expenses, ...incomes, ...custom]
+          .where((c) => c.key == key)
+          .map((c) => c.label)
+          .firstWhere((_) => true, orElse: () => '其他');
 }
 
 /// 一条记账记录。
