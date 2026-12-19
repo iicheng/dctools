@@ -45,6 +45,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   static const List<LiquidNavItem> _navItems = <LiquidNavItem>[
     LiquidNavItem(
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home_rounded,
+      label: '全部',
+    ),
+    LiquidNavItem(
       icon: Icons.local_offer_outlined,
       selectedIcon: Icons.local_offer_rounded,
       label: '优惠券',
@@ -305,8 +310,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 当前导航分类对应的记录集合（用于批量操作）。
   List<Reminder> get _currentScope {
     return switch (_navIndex) {
-      0 => _items.where((r) => r.category == ReminderCategory.coupon).toList(),
-      1 => _items.where((r) => r.category == ReminderCategory.task).toList(),
+      1 => _items.where((r) => r.category == ReminderCategory.coupon).toList(),
+      2 => _items.where((r) => r.category == ReminderCategory.task).toList(),
       _ => List<Reminder>.from(_items),
     };
   }
@@ -400,6 +405,14 @@ class _HomeScreenState extends State<HomeScreen> {
     await _persistLedgers();
   }
 
+  Future<void> _updateLedger(LedgerRecord record) async {
+    setState(() {
+      final index = _ledgers.indexWhere((e) => e.id == record.id);
+      if (index >= 0) _ledgers[index] = record;
+    });
+    await _persistLedgers();
+  }
+
   Future<void> _deleteLedger(LedgerRecord record) async {
     final confirmed = await showDeleteConfirm(
       context,
@@ -453,10 +466,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _onAddPressed() async {
-    if (_navIndex == 2) {
+    // + 永远是「新增」：记账页记一笔，其余页新增提醒，不再跳统计页。
+    if (_navIndex == 3) {
       _openLedgerEditor();
-    } else if (_navIndex == 3) {
-      _openStats();
     } else {
       await _openEditor();
     }
@@ -569,21 +581,25 @@ class _HomeScreenState extends State<HomeScreen> {
           ? Icons.push_pin_outlined
           : Icons.checklist_outlined,
       emptyHint: category == ReminderCategory.coupon
-          ? '右上角 + 记下即将过期的券'
+          ? '记下即将过期的券，到期前提醒你用掉'
           : category == ReminderCategory.task
-          ? '右上角 + 记下要做的事'
-          : '右上角 + 记下券或事项',
+          ? '记下要做的事，到期前提醒你'
+          : '优惠券、事项、其他分类都在这里汇总',
+      onAdd: () => _openEditor(),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final pending = _items.where((r) => !r.done).toList();
     final subtitle = switch (_navIndex) {
       0 =>
-        '优惠券 · ${_forCategory(ReminderCategory.coupon).where((r) => !r.done).length} 张',
+        '待办 ${pending.length} 条 · 7 天内到期 ${pending.where((r) => !r.isExpired && r.daysLeft <= 7).length} 条',
       1 =>
+        '优惠券 · ${_forCategory(ReminderCategory.coupon).where((r) => !r.done).length} 张',
+      2 =>
         '事项 · ${_forCategory(ReminderCategory.task).where((r) => !r.done).length} 件',
-      2 => '记录每一笔收支',
+      3 => '记录每一笔收支',
       _ => '记录与设置',
     };
 
@@ -598,7 +614,7 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _navIndex == 3 ? AppConfig.name : _navItems[_navIndex].label,
+              _navIndex == 4 ? AppConfig.name : _navItems[_navIndex].label,
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -607,7 +623,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Text(
               subtitle,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 12, color: context.muted),
             ),
           ],
         ),
@@ -621,7 +637,7 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             itemBuilder: (context) => [
               const PopupMenuItem<String>(value: 'test', child: Text('预览提醒效果')),
-              if (_navIndex <= 1) ...const [
+              if (_navIndex <= 2) ...const [
                 PopupMenuItem<String>(
                   value: 'batchDone',
                   child: Text('批量完成本页'),
@@ -636,7 +652,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
-            tooltip: _navIndex == 2 ? '记一笔' : '新增提醒',
+            tooltip: _navIndex == 3 ? '记一笔' : '新增提醒',
             onPressed: _onAddPressed,
           ),
         ],
@@ -649,11 +665,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   controller: _pageController,
                   onPageChanged: (index) => setState(() => _navIndex = index),
                   children: <Widget>[
+                    _listPage(null),
                     _listPage(ReminderCategory.coupon),
                     _listPage(ReminderCategory.task),
                     LedgerScreen(
                       records: _ledgers,
                       onAdd: _addLedger,
+                      onUpdate: _updateLedger,
                       onDelete: _deleteLedger,
                       settings: _settings,
                       onSettingsChanged: _updateSettings,

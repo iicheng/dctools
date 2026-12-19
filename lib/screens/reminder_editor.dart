@@ -31,6 +31,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
   late String _emoji;
   String? _iconImageBase64;
   bool _pickingImage = false;
+  bool _titleError = false;
   late int _colorIndex;
   late List<int> _leadMinutes;
 
@@ -38,7 +39,14 @@ class _ReminderEditorState extends State<ReminderEditor> {
   void initState() {
     super.initState();
     final existing = widget.reminder;
-    _titleController = TextEditingController(text: existing?.title ?? '');
+    _titleController = TextEditingController(text: existing?.title ?? '')
+      ..addListener(() {
+        if (mounted) {
+          setState(() {
+            if (_titleController.text.trim().isNotEmpty) _titleError = false;
+          });
+        }
+      });
     _noteController = TextEditingController(text: existing?.note ?? '');
     _category = existing?.category ?? ReminderCategory.coupon;
     _emoji = existing?.emoji ?? _category.defaultEmoji;
@@ -212,6 +220,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
   Future<void> _save() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
+      setState(() => _titleError = true);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('请先填写标题')));
@@ -289,6 +298,8 @@ class _ReminderEditorState extends State<ReminderEditor> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 76, 16, 32),
             children: [
+              _previewCard(),
+              const SizedBox(height: 16),
               GlassCard(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -297,7 +308,8 @@ class _ReminderEditorState extends State<ReminderEditor> {
                     _sectionTitle('内容', icon: Icons.edit_note_rounded),
                     TextField(
                       controller: _titleController,
-                      autofocus: true,
+                      autofocus: widget.reminder == null,
+                      textInputAction: TextInputAction.next,
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
@@ -305,12 +317,13 @@ class _ReminderEditorState extends State<ReminderEditor> {
                       decoration: glassInputDecoration(
                         '例如：星巴克买一送一券',
                         icon: Icons.title_rounded,
-                      ),
+                      ).copyWith(errorText: _titleError ? '标题不能为空' : null),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _noteController,
                       maxLines: 3,
+                      textInputAction: TextInputAction.done,
                       decoration: glassInputDecoration(
                         '备注（可选），提醒时一并显示',
                         icon: Icons.notes_rounded,
@@ -466,29 +479,40 @@ class _ReminderEditorState extends State<ReminderEditor> {
                         index,
                       ) {
                         final selected = _colorIndex == index;
-                        return GestureDetector(
-                          onTap: () => setState(() => _colorIndex = index),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: CardPalette.bg(index),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: CardPalette.accent(index),
-                                width: selected ? 3 : 1,
+                        return Semantics(
+                          button: true,
+                          selected: selected,
+                          label: '卡片颜色 ${index + 1}',
+                          child: GestureDetector(
+                            onTap: () => setState(() => _colorIndex = index),
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: CardPalette.bg(index),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: CardPalette.accent(index),
+                                      width: selected ? 3 : 1,
+                                    ),
+                                    boxShadow: selected
+                                        ? <BoxShadow>[
+                                            BoxShadow(
+                                              color: CardPalette.accent(
+                                                index,
+                                              ).withValues(alpha: 0.4),
+                                              blurRadius: 10,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                ),
                               ),
-                              boxShadow: selected
-                                  ? <BoxShadow>[
-                                      BoxShadow(
-                                        color: CardPalette.accent(
-                                          index,
-                                        ).withValues(alpha: 0.4),
-                                        blurRadius: 10,
-                                      ),
-                                    ]
-                                  : null,
                             ),
                           ),
                         );
@@ -547,6 +571,28 @@ class _ReminderEditorState extends State<ReminderEditor> {
                   ],
                 ),
               ),
+              if (_expireAt.isBefore(DateTime.now())) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 16,
+                      color: Colors.orange.shade700,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '到期时间已过去，保存后会直接显示为已过期',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.orange.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               GlassCard(
                 child: Column(
@@ -590,16 +636,78 @@ class _ReminderEditorState extends State<ReminderEditor> {
                 ),
               ),
               const SizedBox(height: 20),
-              GlassButton(
-                label: '保存提醒',
-                icon: Icons.check_rounded,
-                primary: true,
-                expanded: true,
-                onPressed: _save,
-              ),
             ],
           ),
         ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: GlassButton(
+            label: widget.reminder == null ? '保存提醒' : '保存修改',
+            icon: Icons.check_rounded,
+            primary: true,
+            expanded: true,
+            onPressed: _save,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 顶部实时预览：改图标/颜色/标题时立刻看到卡片长什么样。
+  Widget _previewCard() {
+    final title = _titleController.text.trim();
+    return GlassCard(
+      tint: CardPalette.bgFor(
+        _colorIndex,
+        Theme.of(context).brightness,
+      ).withValues(alpha: 0.55),
+      borderColor: CardPalette.border(_colorIndex).withValues(alpha: 0.65),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          ReminderIcon(
+            reminder: Reminder(
+              id: 'preview',
+              title: title,
+              note: '',
+              category: _category,
+              emoji: _emoji,
+              iconImageBase64: _iconImageBase64,
+              colorIndex: _colorIndex,
+              expireAt: _expireAt,
+              repeatMode: _repeatMode,
+              remindHour: _hour,
+              remindMinute: _minute,
+              createdAt: DateTime.now(),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title.isEmpty ? '标题预览' : title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: title.isEmpty ? context.muted : context.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${_category.label} · ${_expireAt.month}月${_expireAt.day}日到期',
+                  style: TextStyle(fontSize: 12.5, color: context.muted),
+                ),
+              ],
+            ),
+          ),
+          GlassTag(text: '预览'),
+        ],
       ),
     );
   }

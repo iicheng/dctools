@@ -14,6 +14,7 @@ class LedgerScreen extends StatefulWidget {
     super.key,
     required this.records,
     required this.onAdd,
+    this.onUpdate,
     required this.onDelete,
     this.settings = const AppSettings(),
     this.onSettingsChanged,
@@ -21,6 +22,7 @@ class LedgerScreen extends StatefulWidget {
 
   final List<LedgerRecord> records;
   final Future<void> Function(LedgerRecord) onAdd;
+  final Future<void> Function(LedgerRecord)? onUpdate;
   final Future<void> Function(LedgerRecord) onDelete;
   final AppSettings settings;
   final Future<void> Function(AppSettings)? onSettingsChanged;
@@ -66,14 +68,21 @@ class _LedgerScreenState extends State<LedgerScreen> {
     return groups;
   }
 
-  Future<void> _openEditor() async {
+  Future<void> _openEditor([LedgerRecord? existing]) async {
     final result = await Navigator.of(context).push<LedgerRecord>(
       MaterialPageRoute<LedgerRecord>(
-        builder: (_) =>
-            LedgerEditor(customCategories: widget.settings.customCategories),
+        builder: (_) => LedgerEditor(
+          existing: existing,
+          customCategories: widget.settings.customCategories,
+        ),
       ),
     );
-    if (result != null) await widget.onAdd(result);
+    if (result == null) return;
+    if (existing != null && widget.onUpdate != null) {
+      await widget.onUpdate!(result);
+    } else {
+      await widget.onAdd(result);
+    }
   }
 
   String _money(int cents) => formatCents(cents);
@@ -163,13 +172,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
                         color: Colors.grey.shade400,
                       ),
                       const SizedBox(height: 12),
-                      Text(
-                        '还没有记账记录',
-                        style: TextStyle(color: Colors.grey.shade600),
-                      ),
+                      Text('还没有记账记录', style: TextStyle(color: context.muted)),
                       const SizedBox(height: 4),
                       Text(
-                        '点右下角 + 记下第一笔',
+                        '点右下角「记一笔」记下第一笔',
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey.shade500,
@@ -198,11 +204,14 @@ class _LedgerScreenState extends State<LedgerScreen> {
         ),
         Positioned(
           right: 18,
-          bottom: 18,
-          child: FloatingActionButton(
-            onPressed: _openEditor,
+          bottom: 96,
+          child: FloatingActionButton.extended(
+            onPressed: () => _openEditor(),
+            tooltip: '记一笔',
             backgroundColor: const Color(0xFF6CB6D8),
-            child: const Icon(Icons.add, color: Colors.white),
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('记一笔'),
           ),
         ),
       ],
@@ -503,6 +512,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       child: GlassCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onTap: () => _openEditor(record),
         child: Row(
           children: [
             Container(
@@ -552,10 +562,20 @@ class _LedgerScreenState extends State<LedgerScreen> {
               ),
             ),
             PopupMenuButton<String>(
+              tooltip: '更多操作',
               onSelected: (value) {
+                if (value == 'edit') _openEditor(record);
                 if (value == 'delete') widget.onDelete(record);
               },
               itemBuilder: (context) => const [
+                PopupMenuItem<String>(
+                  value: 'edit',
+                  child: ListTile(
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('编辑'),
+                    dense: true,
+                  ),
+                ),
                 PopupMenuItem<String>(
                   value: 'delete',
                   child: ListTile(
@@ -578,8 +598,12 @@ class LedgerEditor extends StatefulWidget {
   const LedgerEditor({
     super.key,
     this.initialTitle = '',
+    this.existing,
     this.customCategories = const <LedgerCategory>[],
   });
+
+  /// 编辑已有账目时传入，保存保留原 id。
+  final LedgerRecord? existing;
 
   /// 从提醒一键记账时预填的名称。
   final String initialTitle;
@@ -591,13 +615,21 @@ class LedgerEditor extends StatefulWidget {
 
 class _LedgerEditorState extends State<LedgerEditor> {
   late final _titleController = TextEditingController(
-    text: widget.initialTitle,
+    text: widget.existing?.title ?? widget.initialTitle,
   );
-  final _amountController = TextEditingController();
-  final _noteController = TextEditingController();
-  LedgerType _type = LedgerType.expense;
-  String _categoryKey = LedgerCategory.expenses.first.key;
-  DateTime _date = DateTime.now();
+  late final _amountController = TextEditingController(
+    text: widget.existing == null
+        ? ''
+        : (widget.existing!.amountCents / 100).toStringAsFixed(2),
+  );
+  late final _noteController = TextEditingController(
+    text: widget.existing?.note ?? '',
+  );
+  late LedgerType _type = widget.existing?.type ?? LedgerType.expense;
+  late String _categoryKey =
+      widget.existing?.categoryKey ?? LedgerCategory.expenses.first.key;
+  late DateTime _date = widget.existing?.createdAt ?? DateTime.now();
+  bool _formError = false;
 
   @override
   void dispose() {
@@ -624,13 +656,16 @@ class _LedgerEditorState extends State<LedgerEditor> {
     final title = _titleController.text.trim();
     final amountCents = parseAmountToCents(_amountController.text);
     if (title.isEmpty || amountCents == null || amountCents <= 0) {
+      setState(() => _formError = true);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('请填写名称和有效金额')));
       return;
     }
     final result = LedgerRecord(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id:
+          widget.existing?.id ??
+          DateTime.now().microsecondsSinceEpoch.toString(),
       title: title,
       amountCents: amountCents,
       type: _type,
@@ -649,7 +684,10 @@ class _LedgerEditorState extends State<LedgerEditor> {
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('记一笔', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(
+          widget.existing == null ? '记一笔' : '编辑账目',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded),
           onPressed: () => Navigator.of(context).pop(),
@@ -692,13 +730,15 @@ class _LedgerEditorState extends State<LedgerEditor> {
                     const SizedBox(height: 16),
                     TextField(
                       controller: _amountController,
+                      autofocus: widget.existing == null,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      textInputAction: TextInputAction.next,
                       decoration: glassInputDecoration(
                         '金额，例如 28.50',
                         icon: Icons.currency_yuan_rounded,
-                      ),
+                      ).copyWith(errorText: _formError ? '请填写名称和有效金额' : null),
                     ),
                     const SizedBox(height: 10),
                     TextField(
@@ -772,7 +812,7 @@ class _LedgerEditorState extends State<LedgerEditor> {
               ),
               const SizedBox(height: 20),
               GlassButton(
-                label: '保存',
+                label: widget.existing == null ? '保存' : '保存修改',
                 icon: Icons.check_rounded,
                 primary: true,
                 expanded: true,

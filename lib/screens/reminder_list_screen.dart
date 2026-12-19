@@ -25,6 +25,7 @@ class ReminderListPage extends StatelessWidget {
     this.emptyHint = '点右上角 + 记下券或事项，设好到期时间和提醒频率',
     this.searchQuery = '',
     this.onSearchChange,
+    this.onAdd,
   });
 
   final List<Reminder> items;
@@ -41,6 +42,7 @@ class ReminderListPage extends StatelessWidget {
   final String emptyHint;
   final String searchQuery;
   final ValueChanged<String>? onSearchChange;
+  final VoidCallback? onAdd;
 
   List<Reminder> get _visible {
     var list = items.where((r) => !r.done).toList();
@@ -107,24 +109,7 @@ class ReminderListPage extends StatelessWidget {
         if (onSearchChange != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              onChanged: onSearchChange,
-              decoration: InputDecoration(
-                hintText: '搜索标题或备注',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon: searchQuery.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () => onSearchChange!(''),
-                      ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
+            child: _SearchField(query: searchQuery, onChanged: onSearchChange!),
           ),
         Expanded(
           child: visible.isEmpty
@@ -163,25 +148,42 @@ class ReminderListPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
                       Text(
-                        '这里还没有记录',
+                        searchQuery.trim().isNotEmpty
+                            ? '没有找到「${searchQuery.trim()}」'
+                            : '这里还没有记录',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade700,
+                          color: context.ink,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 32),
                         child: Text(
-                          emptyHint,
+                          searchQuery.trim().isNotEmpty
+                              ? '换个关键词试试，或清除搜索看全部'
+                              : emptyHint,
                           style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade500,
+                            fontSize: 12.5,
+                            color: context.muted,
                           ),
                           textAlign: TextAlign.center,
                         ),
                       ),
+                      const SizedBox(height: 18),
+                      if (searchQuery.trim().isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () => onSearchChange?.call(''),
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          label: const Text('清除搜索'),
+                        )
+                      else if (onAdd != null)
+                        FilledButton.icon(
+                          onPressed: onAdd,
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('新增提醒'),
+                        ),
                     ],
                   ),
                 )
@@ -322,8 +324,10 @@ class ReminderListPage extends StatelessWidget {
                 children: [
                   Text(
                     reminder.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 15.5,
                       fontWeight: FontWeight.w700,
                       color: context.ink,
                     ),
@@ -332,12 +336,9 @@ class ReminderListPage extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       reminder.note,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade700,
-                      ),
+                      style: TextStyle(fontSize: 12.5, color: context.muted),
                     ),
                   ],
                   const SizedBox(height: 10),
@@ -362,7 +363,7 @@ class ReminderListPage extends StatelessWidget {
                       GlassTag(
                         icon: Icons.notifications_none_rounded,
                         text: '${reminder.leadLabel} · ${reminder.timeLabel}',
-                        color: Colors.grey.shade700,
+                        color: context.muted,
                       ),
                       if (reminder.snoozeUntil != null &&
                           reminder.snoozeUntil!.isAfter(DateTime.now()))
@@ -377,7 +378,7 @@ class ReminderListPage extends StatelessWidget {
                         GlassTag(
                           icon: Icons.label_outline_rounded,
                           text: reminder.category.label,
-                          color: Colors.grey.shade700,
+                          color: context.muted,
                         ),
                     ],
                   ),
@@ -385,6 +386,7 @@ class ReminderListPage extends StatelessWidget {
               ),
             ),
             PopupMenuButton<String>(
+              tooltip: '更多操作',
               onSelected: (value) {
                 if (value == 'edit') onEdit(reminder);
                 if (value == 'done') onToggleDone(reminder);
@@ -475,4 +477,62 @@ class ReminderListPage extends StatelessWidget {
     0 => '今天到期',
     _ => '已过期 ${-days} 天',
   };
+}
+
+/// 带控制器的搜索框：清除按钮能真正清掉输入框文字，
+/// 外部 query 变化时同步，避免显示与实际筛选不一致。
+class _SearchField extends StatefulWidget {
+  const _SearchField({required this.query, required this.onChanged});
+
+  final String query;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.query,
+  );
+
+  @override
+  void didUpdateWidget(_SearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != _controller.text) {
+      _controller.text = widget.query;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      onChanged: widget.onChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: '搜索标题或备注',
+        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+        suffixIcon: widget.query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: '清除搜索',
+                icon: const Icon(Icons.clear_rounded, size: 18),
+                onPressed: () {
+                  _controller.clear();
+                  widget.onChanged('');
+                },
+              ),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+  }
 }

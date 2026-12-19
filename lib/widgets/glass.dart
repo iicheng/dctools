@@ -273,7 +273,7 @@ class GlassTag extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               color: c,
               fontWeight: FontWeight.w600,
             ),

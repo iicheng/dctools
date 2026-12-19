@@ -24,7 +24,9 @@ class StatsScreen extends StatelessWidget {
     final pending = reminders.where((r) => !r.done).length;
     final done = reminders.where((r) => r.done).length;
     final expired = reminders.where((r) => !r.done && r.isExpired).length;
-    final soon = reminders.where((r) => !r.done && r.daysLeft <= 7).length;
+    final soon = reminders
+        .where((r) => !r.done && !r.isExpired && r.daysLeft <= 7)
+        .length;
     final coupons = reminders
         .where((r) => r.category == ReminderCategory.coupon)
         .length;

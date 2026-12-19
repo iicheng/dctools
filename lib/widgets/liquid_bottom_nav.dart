@@ -240,41 +240,48 @@ class _LiquidBottomNavState extends State<LiquidBottomNav> {
                                         ? const Color(0xFF9FB2C0)
                                         : Colors.grey.shade600);
                               return Expanded(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    setState(
-                                      () => _position = index.toDouble(),
-                                    );
-                                    widget.onTap(index);
-                                  },
-                                  child: AnimatedScale(
-                                    scale: selected ? 1.08 : 1.0,
-                                    duration: const Duration(milliseconds: 260),
-                                    curve: Curves.easeOutBack,
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          selected
-                                              ? item.selectedIcon
-                                              : item.icon,
-                                          size: 22,
-                                          color: color,
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          item.label,
-                                          style: TextStyle(
-                                            fontSize: 10,
+                                child: Semantics(
+                                  button: true,
+                                  selected: selected,
+                                  label: item.label,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      setState(
+                                        () => _position = index.toDouble(),
+                                      );
+                                      widget.onTap(index);
+                                    },
+                                    child: AnimatedScale(
+                                      scale: selected ? 1.08 : 1.0,
+                                      duration: const Duration(
+                                        milliseconds: 260,
+                                      ),
+                                      curve: Curves.easeOutBack,
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            selected
+                                                ? item.selectedIcon
+                                                : item.icon,
+                                            size: 22,
                                             color: color,
-                                            fontWeight: selected
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            item.label,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: color,
+                                              fontWeight: selected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
